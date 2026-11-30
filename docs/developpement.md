@@ -90,6 +90,10 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios
 
 ## Déboguer
 
+- Images : toute balise `<img>` pointant vers une URL `asset:` doit porter
+  `crossorigin="anonymous"`, sinon WebKitGTK la bloque. Éviter pour la même
+  raison les `background-image` CSS vers ces URL.
+
 - Interface : clic droit est désactivé dans l'application, mais l'inspecteur
   web reste accessible en développement avec `Ctrl+Maj+I`.
 - Rust : les messages préfixés `[sillon]` apparaissent dans le terminal qui a

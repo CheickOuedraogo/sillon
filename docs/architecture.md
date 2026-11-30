@@ -74,6 +74,33 @@ Controls (Windows). `MediaControls` n'étant pas `Send` partout, il vit dans un
 `thread_local!` du thread principal ; les mises à jour y sont envoyées par
 `run_on_main_thread`.
 
+### `ffmpeg.rs` — vidéos et formats supplémentaires
+
+ffmpeg est un programme externe facultatif. `ffprobe` lit les métadonnées des
+conteneurs que `lofty` ne connaît pas, `ffmpeg` produit la jaquette d'une vidéo
+et, à la lecture, extrait le son en FLAC dans `cache/audio/` (20 fichiers au
+plus). Les entrées sont limitées au protocole `file`.
+
+Les jaquettes en cache sont nommées d'après le contenu de l'image.
+
+### `paroles.rs` — paroles
+
+Priorité de lecture : paroles enregistrées dans Sillon (table `paroles`), puis
+fichier `.lrc` voisin, puis métadonnées. La recherche en ligne interroge LRCLIB,
+puis lyrics.ovh si aucun texte n'est trouvé.
+
+Score de correspondance (0 à 100) : 50 % proximité de durée (pleine jusqu'à 2 s
+d'écart, nulle à 20 s), 25 % titre, 15 % artiste, 10 % synchronisation. Il est
+divisé par deux si les paroles continuent après la fin du morceau.
+
+L'intégration écrit sur une copie du fichier, qui ne remplace l'original qu'en
+cas de succès.
+
+### `spectre.rs` — visualiseur
+
+La source audio est enveloppée pour recopier les derniers échantillons ; 48
+bandes sont calculées (Goertzel) et émises par `lecteur:spectre`.
+
 ## L'interface
 
 | Fichier | Rôle |
@@ -100,8 +127,9 @@ dossier de cache des pochettes (`tauri.conf.json` → `assetProtocol.scope`).
 | --- | --- |
 | `lister_pistes`, `lister_dossiers`, `lister_playlists` | Lecture de la bibliothèque. |
 | `ajouter_dossier`, `retirer_dossier`, `scanner_bibliotheque` | Gestion des sources. |
-| `basculer_favori` | Like / unlike. |
+| `basculer_favori`, `noter` | Like et note sur 5. |
 | `creer_playlist`, `renommer_playlist`, `supprimer_playlist`, `definir_pistes_playlist` | Playlists. |
+| `paroles_locales`, `chercher_paroles`, `enregistrer_paroles`, `supprimer_paroles`, `decaler_paroles`, `exporter_paroles`, `integrer_paroles` | Paroles. |
 | `lire`, `pause`, `reprendre`, `chercher`, `regler_volume`, `arreter`, `etat_lecteur` | Lecture. |
 
 | Évènement | Contenu |
@@ -109,6 +137,7 @@ dossier de cache des pochettes (`tauri.conf.json` → `assetProtocol.scope`).
 | `lecteur:etat` | `{ pisteId, position, duree, enLecture }` |
 | `lecteur:fin` | id de la piste terminée |
 | `lecteur:erreur` | message |
+| `lecteur:spectre` | 48 niveaux entre 0 et 1 |
 | `media:commande` | `lecture`, `pause`, `basculer`, `suivant`, `precedent`, `arret`, `position:<s>` |
 | `bibliotheque:progression` | `{ traites, total, termine }` |
 | `bibliotheque:terminee` | bilan `{ ajoutees, misesAJour, supprimees, erreurs }` |

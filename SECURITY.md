@@ -16,6 +16,8 @@ avec ton nom dans les remerciements si tu le souhaites.
 
 ## Périmètre
 
-Sillon fonctionne hors ligne et ne lit que les dossiers choisis par
-l'utilisateur. L'interface n'a accès qu'aux commandes déclarées dans
+Sillon ne lit que les dossiers choisis par l'utilisateur. Le seul accès réseau
+est la recherche de paroles, déclenchée par l'utilisateur (HTTPS, depuis le cœur
+Rust). Un fichier audio n'est modifié que lorsque l'utilisateur
+télécharge des paroles ou demande leur intégration. L'interface n'a accès qu'aux commandes déclarées dans
 `src-tauri/capabilities/` et le protocole `asset:` est limité au cache des pochettes.

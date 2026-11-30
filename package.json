@@ -1,7 +1,7 @@
 {
   "name": "sillon",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Lecteur de musique local pour Linux et Windows",
   "license": "MIT",
   "type": "module",
@@ -31,6 +31,6 @@
   },
   "packageManager": "pnpm@11.28.0",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.13"
   }
 }

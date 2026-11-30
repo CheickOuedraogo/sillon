@@ -7,17 +7,30 @@
 **Ta musique, chez toi.**
 Un lecteur de musique local, rapide et élégant, pour Linux et Windows.
 
-[![CI](https://github.com/OWNER/sillon/actions/workflows/ci.yml/badge.svg)](https://github.com/OWNER/sillon/actions/workflows/ci.yml)
+[![CI](https://github.com/CheickOuedraogo/sillon/actions/workflows/ci.yml/badge.svg)](https://github.com/CheickOuedraogo/sillon/actions/workflows/ci.yml)
 [![Licence MIT](https://img.shields.io/badge/licence-MIT-orange.svg)](LICENSE)
 ![Plateformes](https://img.shields.io/badge/plateformes-Linux%20%7C%20Windows-informational)
+
+<img src="docs/captures/accueil.png" alt="Page d'accueil de Sillon" />
 
 </div>
 
 ---
 
 Sillon lit les fichiers audio de ton ordinateur avec une interface moderne et
-inspirée des grands services de streaming, sans compte, sans publicité, sans
-connexion internet. Tes fichiers ne sont jamais modifiés.
+inspirée des grands services de streaming, sans compte ni publicité. La lecture
+fonctionne entièrement hors ligne. Tes fichiers ne sont modifiés que lorsque tu
+télécharges ou intègres des paroles.
+
+## Aperçu
+
+| Bibliothèque et bande de paroles | Paroles synchronisées |
+| --- | --- |
+| ![Liste des titres](docs/captures/titres.png) | ![Paroles](docs/captures/paroles.png) |
+| **Affichage immersif** | **Playlist aléatoire** |
+| ![Affichage immersif](docs/captures/immersif.png) | ![Générateur de playlist](docs/captures/playlist.png) |
+
+*Captures réalisées avec une bibliothèque de démonstration fictive.*
 
 ## Fonctionnalités
 
@@ -30,21 +43,48 @@ connexion internet. Tes fichiers ne sont jamais modifiés.
 - **Playlists** : création, renommage, réordonnancement par glisser-déposer,
   ajout par clic droit ou en glissant un titre sur la playlist.
 - **Titres likés** et compteur d'écoutes.
+- **Notes sur 5 étoiles** et lecture aléatoire entre une note minimale et maximale.
+- **Playlist aléatoire** générée en un clic, enregistrée et lue aussitôt.
 - **File d'attente** : lire ensuite, ajouter à la file, réordonner, retirer.
 - **Lecture aléatoire** et **répétition** (tout / un titre).
 - **Minuterie de sommeil** (15 min à 1 h, ou à la fin du titre).
-- **Affichage immersif** plein écran avec pochette floutée animée.
+- **Affichage immersif** plein écran : pochette, disque vinyle qui tourne et spectre.
+- **Visualiseur** en temps réel, calculé sur le son réellement joué.
+- **Paroles** synchronisées façon karaoké (clic sur une ligne pour y aller),
+  lues depuis un fichier `.lrc` ou les métadonnées.
+- **Bande de paroles** visible sur toutes les pages, même en fenêtre réduite.
+- **Recherche de paroles en ligne** à la demande ([LRCLIB](https://lrclib.net),
+  puis [lyrics.ovh](https://lyrics.ovh)), avec un score de correspondance basé
+  sur la durée, le titre et l'artiste. Les paroles choisies sont intégrées au
+  fichier audio ; réglage du décalage et export `.lrc`.
 - **Couleurs dynamiques** : l'interface se teinte selon la pochette.
 - **Touches multimédia** et intégration système : MPRIS sous Linux
   (GNOME, KDE, `playerctl`, barres Waybar…), contrôles multimédia de Windows.
 - **Raccourcis clavier** pour tout (voir *Réglages* dans l'application).
 - **Reprise de session** : la file, le titre et la position sont restaurés au lancement.
 
-**Formats pris en charge** : MP3, FLAC, OGG Vorbis, M4A (AAC et ALAC), WAV, AIFF.
+**Formats pris en charge** : MP3, FLAC, OGG Vorbis, Opus, M4A (AAC et ALAC), WAV, AIFF.
+
+**Vidéos** (MP4, M4V, MKV, WebM, MOV, AVI) : seul le son est joué, jamais
+l'image animée. La jaquette est, dans l'ordre : l'image intégrée au fichier,
+une image de même nom (`clip.jpg` à côté de `clip.mp4`), une image tirée de la
+vidéo, puis celle du dossier. Les vidéos sans son sont ignorées.
+
+### ffmpeg
+
+Les vidéos et les fichiers Opus nécessitent [ffmpeg](https://ffmpeg.org)
+(`ffmpeg` et `ffprobe` accessibles dans le `PATH`). Sans lui, les vidéos sont
+ignorées et tout le reste fonctionne.
+
+```sh
+sudo pacman -S ffmpeg      # Arch
+sudo apt install ffmpeg    # Debian, Ubuntu
+winget install ffmpeg      # Windows
+```
 
 ## Installation
 
-Les paquets sont publiés dans les [Releases](https://github.com/OWNER/sillon/releases) :
+Les paquets sont publiés dans les [Releases](https://github.com/CheickOuedraogo/sillon/releases) :
 
 | Système | Paquet |
 | --- | --- |
@@ -55,12 +95,41 @@ Les paquets sont publiés dans les [Releases](https://github.com/OWNER/sillon/re
 
 Sous Arch Linux, on peut compiler depuis les sources (voir ci-dessous).
 
+Les installeurs ne sont pas signés : sous Windows, SmartScreen peut afficher un
+avertissement (« Informations complémentaires » → « Exécuter quand même »).
+
+## Premiers pas
+
+1. Lance Sillon et choisis le dossier qui contient ta musique.
+2. L'analyse démarre ; les titres apparaissent au fur et à mesure.
+3. Double-clique sur un titre pour l'écouter. Le clic droit donne accès à la file
+   d'attente, aux playlists et à la note.
+
+## Raccourcis clavier
+
+| Touche | Action |
+| --- | --- |
+| `Espace` | Lecture / pause |
+| `Ctrl` + `→` / `←` | Titre suivant / précédent |
+| `→` / `←` | Avancer / reculer de 5 s |
+| `↑` / `↓` | Volume |
+| `M` | Couper le son |
+| `S` | Lecture aléatoire |
+| `R` | Mode de répétition |
+| `L` | Liker le titre en cours |
+| `Q` | File d'attente |
+| `F` | Affichage immersif |
+| `P` | Paroles |
+| `B` | Bande de paroles |
+| `Ctrl` + `K` | Rechercher |
+| `Alt` + `←` / `→` | Page précédente / suivante |
+
 ## Compiler depuis les sources
 
 ### Prérequis
 
-- [Rust](https://rustup.rs) 1.80 ou plus récent
-- [Node.js](https://nodejs.org) 20+ et [pnpm](https://pnpm.io) 9+
+- [Rust](https://rustup.rs) 1.90 ou plus récent
+- [Node.js](https://nodejs.org) 22.13+ et [pnpm](https://pnpm.io) 11
 - Les dépendances système de Tauri :
 
 **Arch Linux**
@@ -102,9 +171,17 @@ pnpm tauri build    # paquets de production dans src-tauri/target/release/bundle
 - [Contribuer](CONTRIBUTING.md)
 - [Journal des modifications](CHANGELOG.md)
 
+## Vie privée
+
+Sillon n'accède à internet que lorsque tu cliques sur « Chercher les paroles ».
+Le titre et l'artiste sont alors envoyés à LRCLIB et, en secours, à lyrics.ovh.
+Aucune autre donnée ne quitte ta machine. Les paroles restent la propriété de
+leurs auteurs : elles sont destinées à un usage personnel.
+
 ## Où sont mes données ?
 
-Sillon ne touche jamais à tes fichiers audio. Il conserve :
+Sillon ne touche à ta musique que sur demande : export `.lrc`, et intégration des
+paroles que tu télécharges. Il conserve :
 
 | Donnée | Linux | Windows |
 | --- | --- | --- |
