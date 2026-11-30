@@ -1,0 +1,49 @@
+name: Signaler un bug
+description: Quelque chose ne fonctionne pas comme prévu.
+labels: [bug]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: Que se passe-t-il ?
+      description: Décris le problème et ce que tu attendais à la place.
+    validations:
+      required: true
+  - type: textarea
+    id: etapes
+    attributes:
+      label: Étapes pour reproduire
+      placeholder: |
+        1. Ouvrir…
+        2. Cliquer sur…
+        3. Constater…
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version de Sillon
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: systeme
+    attributes:
+      label: Système
+      options:
+        - Linux
+        - Windows 11
+        - Windows 10
+    validations:
+      required: true
+  - type: input
+    id: details-systeme
+    attributes:
+      label: Distribution / environnement de bureau
+      placeholder: "Arch Linux, Hyprland"
+  - type: textarea
+    id: journaux
+    attributes:
+      label: Journaux
+      description: Messages affichés dans le terminal (lignes commençant par `[sillon]`).
+      render: text

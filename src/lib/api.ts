@@ -1,0 +1,44 @@
+// Fines enveloppes typées autour des commandes Rust (voir src-tauri/src/commandes.rs).
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { listen, type UnlistenFn } from "@tauri-apps/api/event";
+import type { Bilan, EtatLecteur, Piste, Playlist, Progression } from "./types";
+
+export const api = {
+  listerPistes: () => invoke<Piste[]>("lister_pistes"),
+  listerDossiers: () => invoke<string[]>("lister_dossiers"),
+  ajouterDossier: (chemin: string) => invoke<void>("ajouter_dossier", { chemin }),
+  retirerDossier: (chemin: string) => invoke<void>("retirer_dossier", { chemin }),
+  scanner: () => invoke<boolean>("scanner_bibliotheque"),
+  basculerFavori: (id: number) => invoke<boolean>("basculer_favori", { id }),
+
+  listerPlaylists: () => invoke<Playlist[]>("lister_playlists"),
+  creerPlaylist: (nom: string) => invoke<Playlist>("creer_playlist", { nom }),
+  renommerPlaylist: (id: number, nom: string) => invoke<void>("renommer_playlist", { id, nom }),
+  supprimerPlaylist: (id: number) => invoke<void>("supprimer_playlist", { id }),
+  definirPistesPlaylist: (id: number, pistes: number[]) =>
+    invoke<void>("definir_pistes_playlist", { id, pistes }),
+
+  lire: (id: number, position = 0, demarrer = true) => invoke<void>("lire", { id, position, demarrer }),
+  pause: () => invoke<void>("pause"),
+  reprendre: () => invoke<void>("reprendre"),
+  chercher: (secondes: number) => invoke<void>("chercher", { secondes }),
+  reglerVolume: (volume: number) => invoke<void>("regler_volume", { volume }),
+  arreter: () => invoke<void>("arreter"),
+  etatLecteur: () => invoke<EtatLecteur>("etat_lecteur"),
+};
+
+export const evenements = {
+  etat: (f: (e: EtatLecteur) => void): Promise<UnlistenFn> =>
+    listen<EtatLecteur>("lecteur:etat", (e) => f(e.payload)),
+  fin: (f: (id: number) => void) => listen<number>("lecteur:fin", (e) => f(e.payload)),
+  erreurLecture: (f: (m: string) => void) => listen<string>("lecteur:erreur", (e) => f(e.payload)),
+  media: (f: (action: string) => void) => listen<string>("media:commande", (e) => f(e.payload)),
+  progression: (f: (p: Progression) => void) =>
+    listen<Progression>("bibliotheque:progression", (e) => f(e.payload)),
+  scanTermine: (f: (b: Bilan) => void) => listen<Bilan>("bibliotheque:terminee", (e) => f(e.payload)),
+  scanErreur: (f: (m: string) => void) => listen<string>("bibliotheque:erreur", (e) => f(e.payload)),
+};
+
+export function urlPochette(chemin: string | null): string | null {
+  return chemin ? convertFileSrc(chemin) : null;
+}
