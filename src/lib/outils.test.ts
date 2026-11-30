@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { correspond, duree, melanger, motsRecherche, normaliser, regrouperAlbums, regrouperArtistes } from "./outils";
+import { nomLibre, tirerPlaylist, contient, correspond, duree, filtrerParNote, melanger, motsRecherche, normaliser, regrouperAlbums, regrouperArtistes } from "./outils";
 import type { Piste } from "./types";
 
 function piste(partiel: Partial<Piste>): Piste {
   return {
     id: 1, chemin: "/a.flac", titre: "Titre", artiste: "Artiste", album: "Album", artisteAlbum: "Artiste",
     annee: null, numero: null, disque: null, genre: null, duree: 100, pochette: null, couleur: null,
-    ajouteLe: 0, favori: false, lectures: 0, derniereLecture: null, ...partiel,
+    ajouteLe: 0, favori: false, lectures: 0, derniereLecture: null, note: 0, ...partiel,
   };
 }
 
@@ -57,5 +57,39 @@ describe("melanger", () => {
     const resultat = melanger(source);
     expect([...resultat].sort()).toEqual(source);
     expect(source).toEqual([1, 2, 3, 4, 5]);
+  });
+});
+
+describe("playlist aléatoire", () => {
+  const pistes = [0, 1, 2, 3, 4, 5].map((note) => ({ id: note, note }) as Parameters<typeof tirerPlaylist>[0][number]);
+
+  it("respecte la taille et la plage de notes, sans doublon", () => {
+    const tirage = tirerPlaylist(pistes, 3, 2, 5);
+    expect(new Set(tirage.map((p) => p.id)).size).toBe(3);
+    expect(tirage.every((p) => p.note >= 2)).toBe(true);
+    expect(tirerPlaylist(pistes, 0, 0, 5)).toHaveLength(6);
+  });
+
+  it("numérote les noms déjà pris", () => {
+    expect(nomLibre("Mix", [])).toBe("Mix");
+    expect(nomLibre("Mix", ["Mix", "Mix 2"])).toBe("Mix 3");
+  });
+});
+
+describe("contient", () => {
+  it("ignore les apostrophes et les points", () => {
+    for (const requete of ["jokair", "jok'air", "jok’air"]) {
+      expect(contient("Jok'Air", motsRecherche(requete))).toBe(true);
+    }
+    expect(contient("W.L.G", motsRecherche("wlg"))).toBe(true);
+  });
+});
+
+describe("filtrerParNote", () => {
+  it("garde les notes de la plage, bornes comprises", () => {
+    const pistes = [0, 1, 3, 5].map((note, id) => piste({ id, note }));
+    expect(filtrerParNote(pistes, 3, 5).map((p) => p.note)).toEqual([3, 5]);
+    expect(filtrerParNote(pistes, 0, 0).map((p) => p.note)).toEqual([0]);
+    expect(filtrerParNote(pistes, 4, 4)).toEqual([]);
   });
 });

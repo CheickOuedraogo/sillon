@@ -5,17 +5,23 @@
 //! `lecteur:etat`, et `lecteur:fin` quand une piste se termine d'elle-même.
 //! La file d'attente est gérée côté interface : le moteur ne joue qu'une piste à la fois.
 
+use crate::ffmpeg;
+use crate::scanner;
+use crate::spectre::{self, Sonde, TamponPartage};
 use rodio::{Decoder, DeviceSinkBuilder, MixerDeviceSink, Player};
 use serde::Serialize;
 use std::fs::File;
 use std::io::BufReader;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 
-const INTERVALLE: Duration = Duration::from_millis(250);
+/// Rythme du visualiseur ; l'état n'est publié qu'une fois sur `IMAGES_PAR_ETAT`.
+const INTERVALLE: Duration = Duration::from_millis(40);
+const INTERVALLE_REPOS: Duration = Duration::from_millis(250);
+const IMAGES_PAR_ETAT: u32 = 6;
 
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -47,13 +53,13 @@ pub struct Lecteur {
 }
 
 impl Lecteur {
-    pub fn demarrer(app: AppHandle) -> Self {
+    pub fn demarrer(app: AppHandle, cache: PathBuf) -> Self {
         let (envoi, reception) = mpsc::channel();
         let etat = Arc::new(Mutex::new(Etat::default()));
         let etat_thread = etat.clone();
         std::thread::Builder::new()
             .name("sillon-audio".into())
-            .spawn(move || boucle(app, reception, etat_thread))
+            .spawn(move || boucle(app, reception, etat_thread, cache))
             .expect("impossible de démarrer le thread audio");
         Lecteur { envoi, etat }
     }
@@ -124,6 +130,18 @@ fn courbe_volume(v: f32) -> f32 {
     v * v
 }
 
+/// Décode directement les fichiers audio, avec repli sur ffmpeg. Les vidéos
+/// passent toujours par ffmpeg : face à un MP4 contenant de l'image, le
+/// décodeur choisit la mauvaise piste et ne produit aucun son.
+fn ouvrir_source(chemin: &PathBuf, cache: &Path) -> Result<Decoder<BufReader<File>>, String> {
+    if !scanner::est_video(chemin) {
+        if let Ok(source) = decoder(chemin) {
+            return Ok(source);
+        }
+    }
+    decoder(&ffmpeg::extraire_son(chemin, cache)?)
+}
+
 fn decoder(chemin: &PathBuf) -> Result<Decoder<BufReader<File>>, String> {
     let fichier = File::open(chemin).map_err(|e| format!("fichier introuvable : {e}"))?;
     let taille = fichier.metadata().map(|m| m.len()).unwrap_or(0);
@@ -140,11 +158,14 @@ fn decoder(chemin: &PathBuf) -> Result<Decoder<BufReader<File>>, String> {
         .map_err(|e| format!("format non pris en charge : {e}"))
 }
 
-fn boucle(app: AppHandle, reception: Receiver<Commande>, etat: Arc<Mutex<Etat>>) {
+fn boucle(app: AppHandle, reception: Receiver<Commande>, etat: Arc<Mutex<Etat>>, cache: PathBuf) {
     let mut sortie: Option<Sortie> = None;
     let mut volume = 1.0f32;
     // Vrai tant qu'une piste est chargée et n'a pas atteint sa fin.
     let mut active = false;
+    let tampon = TamponPartage::default();
+    let mut images = 0u32;
+    let mut joue = false;
 
     let publier = |etat: &Arc<Mutex<Etat>>, maj: &dyn Fn(&mut Etat)| {
         let copie = {
@@ -156,11 +177,12 @@ fn boucle(app: AppHandle, reception: Receiver<Commande>, etat: Arc<Mutex<Etat>>)
     };
 
     loop {
-        let commande = match reception.recv_timeout(INTERVALLE) {
-            Ok(c) => Some(c),
-            Err(RecvTimeoutError::Timeout) => None,
-            Err(RecvTimeoutError::Disconnected) => break,
-        };
+        let commande =
+            match reception.recv_timeout(if joue { INTERVALLE } else { INTERVALLE_REPOS }) {
+                Ok(c) => Some(c),
+                Err(RecvTimeoutError::Timeout) => None,
+                Err(RecvTimeoutError::Disconnected) => break,
+            };
 
         let tick = commande.is_none();
         match commande {
@@ -182,9 +204,9 @@ fn boucle(app: AppHandle, reception: Receiver<Commande>, etat: Arc<Mutex<Etat>>)
                 }
                 let s = sortie.as_ref().expect("sortie ouverte juste au-dessus");
                 s.player.clear();
-                match decoder(&chemin) {
+                match ouvrir_source(&chemin, &cache) {
                     Ok(source) => {
-                        s.player.append(source);
+                        s.player.append(Sonde::new(source, tampon.clone()));
                         if position > 0.0 {
                             let _ = s.player.try_seek(Duration::from_secs_f64(position));
                         }
@@ -259,16 +281,48 @@ fn boucle(app: AppHandle, reception: Receiver<Commande>, etat: Arc<Mutex<Etat>>)
                     let _ = app.emit("lecteur:fin", id);
                 }
             } else if !s.player.is_paused() && tick {
-                let position = s.player.get_pos().as_secs_f64();
-                publier(&etat, &|e| e.position = position);
+                if let Some(niveaux) = spectre::niveaux(&tampon) {
+                    let _ = app.emit("lecteur:spectre", niveaux);
+                }
+                images += 1;
+                if images >= IMAGES_PAR_ETAT {
+                    images = 0;
+                    let position = s.player.get_pos().as_secs_f64();
+                    publier(&etat, &|e| e.position = position);
+                }
             }
         }
+        joue = active && sortie.as_ref().is_some_and(|s| !s.player.is_paused());
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::courbe_volume;
+    use super::{courbe_volume, ouvrir_source};
+
+    /// Test manuel : `SILLON_DOSSIER=… cargo test -- --ignored decode_un_dossier`.
+    #[test]
+    #[ignore]
+    fn decode_un_dossier() {
+        use rodio::Source;
+        let dossier = std::env::var("SILLON_DOSSIER").unwrap();
+        let cache = std::path::Path::new(&dossier).with_extension("audio");
+        for entree in std::fs::read_dir(&dossier).unwrap() {
+            let chemin = entree.unwrap().path();
+            match ouvrir_source(&chemin, &cache) {
+                Ok(s) => {
+                    let (f, c) = (s.sample_rate().get(), s.channels().get());
+                    let n = s.count();
+                    println!(
+                        "{} : {:.1} s",
+                        chemin.display(),
+                        n as f64 / f64::from(f) / f64::from(c)
+                    );
+                }
+                Err(e) => println!("{} : {e}", chemin.display()),
+            }
+        }
+    }
 
     #[test]
     fn courbe_de_volume_bornee() {

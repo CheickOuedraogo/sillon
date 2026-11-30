@@ -1,13 +1,17 @@
 <script lang="ts">
+  import { rebond } from "../animations";
   import { bibliotheque } from "../bibliotheque.svelte";
   import { lecteur } from "../lecteur.svelte";
   import { menuPistes, ouvrirMenu } from "../menu.svelte";
-  import { aller, retour, vueCourante } from "../navigation.svelte";
+  import { aller, basculerVue, vueCourante } from "../navigation.svelte";
   import { cleAlbum, duree } from "../outils";
   import { ui } from "../ui.svelte";
+  import { choixAleatoire } from "../aleatoire.svelte";
   import Curseur from "./Curseur.svelte";
+  import Etoiles from "./Etoiles.svelte";
   import Icone from "./Icone.svelte";
   import Pochette from "./Pochette.svelte";
+  import Visualiseur from "./Visualiseur.svelte";
 
   let apercu = $state<number | null>(null);
   const p = $derived(lecteur.piste);
@@ -32,10 +36,13 @@
   }
 </script>
 
-<footer class="barre">
+<footer class="barre" class:joue={lecteur.enLecture}>
+  <div class="onde"><Visualiseur barres={96} /></div>
   <div class="gauche">
     {#if p}
-      <button class="pochette" aria-label="Affichage immersif" onclick={() => (immersif ? retour() : aller({ type: "immersif" }))}>
+      {#key p.id}
+      <div class="morceau">
+      <button class="pochette" aria-label="Affichage immersif" onclick={() => basculerVue("immersif")}>
         <Pochette chemin={p.pochette} couleur={p.couleur} taille="56px" />
         <span class="agrandir"><Icone nom={immersif ? "reduire" : "agrandir"} taille={14} /></span>
       </button>
@@ -43,7 +50,9 @@
         <button class="titre" onclick={() => aller({ type: "album", cle: cleAlbum(p) })}>{p.titre}</button>
         <button class="artiste" onclick={() => aller({ type: "artiste", nom: p.artiste })}>{p.artiste}</button>
       </div>
-      <button
+      </div>
+      {/key}
+      <button use:rebond
         class="petit"
         class:actif={p.favori}
         aria-label={p.favori ? "Retirer des titres likés" : "Ajouter aux titres likés"}
@@ -52,6 +61,7 @@
       >
         <Icone nom={p.favori ? "coeur" : "coeurVide"} taille={18} />
       </button>
+      <span class="etoiles" use:rebond><Etoiles note={p.note} taille={15} libelle="Note du titre en cours" onchange={(n) => bibliotheque.noter([p.id], n)} /></span>
     {/if}
   </div>
 
@@ -59,6 +69,14 @@
     <div class="commandes">
       <button class="petit" class:actif={lecteur.aleatoire} aria-label="Lecture aléatoire" title="Lecture aléatoire (S)" onclick={() => lecteur.basculerAleatoire()}>
         <Icone nom="aleatoire" taille={18} />
+      </button>
+      <button
+        class="petit"
+        aria-label="Aléatoire par étoiles"
+        title="Aléatoire par étoiles"
+        onclick={() => choixAleatoire.ouvrir(bibliotheque.pistes, "Toute la bibliothèque")}
+      >
+        <Icone nom="etoileDe" taille={18} />
       </button>
       <button class="petit fort" aria-label="Précédent" title="Précédent (Ctrl+←)" onclick={() => lecteur.precedent()}>
         <Icone nom="precedent" />
@@ -97,6 +115,25 @@
   <div class="droite">
     <button class="petit" class:actif={lecteur.minuterie} aria-label="Minuterie de sommeil" title="Minuterie de sommeil" onclick={menuMinuterie}>
       <Icone nom="lune" taille={18} />
+    </button>
+    <button
+      class="petit"
+      class:actif={vueCourante().type === "paroles"}
+      aria-label="Paroles"
+      title="Paroles (P)"
+      onclick={() => basculerVue("paroles")}
+    >
+      <Icone nom="paroles" taille={18} />
+    </button>
+    <button
+      class="petit"
+      class:actif={ui.bandeParoles}
+      aria-label="Bande de paroles"
+      aria-pressed={ui.bandeParoles}
+      title="Bande de paroles (B)"
+      onclick={() => (ui.bandeParoles = !ui.bandeParoles)}
+    >
+      <Icone nom="bandeParoles" taille={18} />
     </button>
     <button class="petit" class:actif={ui.panneauFile} aria-label="File d'attente" title="File d'attente (Q)" onclick={() => (ui.panneauFile = !ui.panneauFile)}>
       <Icone nom="file" taille={18} />
@@ -261,5 +298,70 @@
   .volume {
     display: flex;
     width: 110px;
+  }
+
+  .barre {
+    position: relative;
+    height: 88px;
+    padding: 0 18px;
+    border-radius: var(--rayon);
+    background: var(--fond-panneau);
+    border: 1px solid var(--bord);
+    box-shadow: var(--relief);
+    overflow: hidden;
+    transition: box-shadow 0.6s;
+  }
+  .barre.joue {
+    box-shadow: var(--relief), 0 0 42px color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+  .barre > div:not(.onde) {
+    position: relative;
+  }
+  .onde {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 0;
+    height: 100%;
+    opacity: 0.13;
+    pointer-events: none;
+  }
+  .principal {
+    width: 42px;
+    height: 42px;
+    background: linear-gradient(135deg, var(--accent-clair), var(--accent));
+    box-shadow: 0 0 22px color-mix(in srgb, var(--accent) 60%, transparent);
+  }
+  .morceau {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+    animation: arrivee 0.4s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  @keyframes arrivee {
+    from {
+      opacity: 0;
+      transform: translateX(-14px);
+    }
+  }
+  @media (max-width: 1100px) {
+    .barre {
+      grid-template-columns: minmax(0, 1fr) minmax(260px, 1.2fr) auto;
+      gap: 10px;
+      padding: 0 10px;
+    }
+    .etoiles {
+      display: none;
+    }
+    .commandes {
+      gap: 8px;
+    }
+    .droite {
+      gap: 0;
+    }
+    .volume {
+      width: 70px;
+    }
   }
 </style>

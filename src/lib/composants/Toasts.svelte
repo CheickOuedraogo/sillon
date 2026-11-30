@@ -16,7 +16,7 @@
   .toasts {
     position: fixed;
     left: 50%;
-    bottom: 112px;
+    bottom: 164px;
     transform: translateX(-50%);
     z-index: 200;
     display: flex;

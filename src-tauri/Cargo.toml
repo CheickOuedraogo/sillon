@@ -1,11 +1,12 @@
 [package]
 name = "sillon"
-version = "0.1.0"
+version = "0.2.0"
+repository = "https://github.com/CheickOuedraogo/sillon"
 description = "Lecteur de musique local pour Linux et Windows"
 authors = ["Ouedraogo Bonaventure Cheick Hamed"]
 license = "MIT"
 edition = "2021"
-rust-version = "1.80"
+rust-version = "1.90"
 
 [lib]
 name = "sillon_lib"
@@ -35,6 +36,40 @@ walkdir = "2.5"
 sha1_smol = "1"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif"] }
 souvlaki = { version = "0.9", default-features = false, features = ["use_zbus"] }
+ureq = { version = "3", features = ["json"] }
+
+# En développement, les paquets qui traitent les images et le son restent
+# optimisés : sans cela, l'analyse de la bibliothèque est très lente.
+[profile.dev.package.image]
+opt-level = 3
+[profile.dev.package.zune-jpeg]
+opt-level = 3
+[profile.dev.package.zune-core]
+opt-level = 3
+[profile.dev.package.png]
+opt-level = 3
+[profile.dev.package.fdeflate]
+opt-level = 3
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.lofty]
+opt-level = 3
+[profile.dev.package.sha1_smol]
+opt-level = 3
+[profile.dev.package.rodio]
+opt-level = 3
+[profile.dev.package.symphonia-core]
+opt-level = 3
+[profile.dev.package.symphonia-bundle-mp3]
+opt-level = 3
+[profile.dev.package.symphonia-bundle-flac]
+opt-level = 3
+[profile.dev.package.symphonia-codec-aac]
+opt-level = 3
+[profile.dev.package.symphonia-codec-vorbis]
+opt-level = 3
+[profile.dev.package.symphonia-format-isomp4]
+opt-level = 3
 
 [profile.release]
 codegen-units = 1

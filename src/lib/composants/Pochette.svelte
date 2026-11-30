@@ -10,8 +10,10 @@
     alt = "",
   }: { chemin: string | null; taille?: string; rond?: boolean; couleur?: string | null; alt?: string } = $props();
 
-  let erreur = $state(false);
-  let url = $derived(erreur ? null : urlPochette(chemin));
+  // On retient l'image en échec, pas un simple drapeau : le composant est
+  // réutilisé quand le titre change.
+  let echec = $state<string | null>(null);
+  let url = $derived(chemin === echec ? null : urlPochette(chemin));
 </script>
 
 <div
@@ -22,7 +24,7 @@
   style:--teinte={couleur ?? "#3a3a48"}
 >
   {#if url}
-    <img src={url} {alt} loading="lazy" decoding="async" draggable="false" onerror={() => (erreur = true)} />
+    <img crossorigin="anonymous" src={url} {alt} loading="lazy" decoding="async" draggable="false" onerror={() => (echec = chemin)} />
   {:else}
     <Icone nom={rond ? "micro" : "note"} taille={28} />
   {/if}

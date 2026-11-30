@@ -25,3 +25,16 @@ export function retour() {
 export function avancer() {
   if (nav.index < nav.pile.length - 1) nav.index++;
 }
+
+const plein = (v: Vue) => v.type === "immersif" || v.type === "paroles";
+
+/** Ouvre ou ferme une vue plein cadre (immersif, paroles) sans les empiler. */
+export function basculerVue(type: "immersif" | "paroles") {
+  const courante = vueCourante();
+  if (courante.type === type) return retour();
+  if (plein(courante)) {
+    nav.pile = [...nav.pile.slice(0, nav.index), { type }];
+    return;
+  }
+  aller({ type });
+}

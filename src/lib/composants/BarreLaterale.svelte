@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { choixAleatoire } from "../aleatoire.svelte";
   import { bibliotheque } from "../bibliotheque.svelte";
   import { lecteur } from "../lecteur.svelte";
   import { ouvrirMenu } from "../menu.svelte";
@@ -64,18 +65,18 @@
       <span>Sillon</span>
     </div>
     {#each liens as l (l.libelle)}
-      <button class="lien" class:actif={actif(l.vue)} onclick={() => aller(l.vue)}>
+      <button class="lien" title={l.libelle} class:actif={actif(l.vue)} onclick={() => aller(l.vue)}>
         <Icone nom={l.icone} taille={24} />
-        {l.libelle}
+        <span class="libelle">{l.libelle}</span>
       </button>
     {/each}
   </nav>
 
   <section class="bloc bibliotheque">
     <header>
-      <button class="lien titre" onclick={() => aller({ type: "titres" })}>
+      <button class="lien titre" title="Tous les titres" onclick={() => aller({ type: "titres" })}>
         <Icone nom="bibliotheque" taille={24} />
-        Bibliothèque
+        <span class="libelle">Bibliothèque</span>
       </button>
       <button class="icone" aria-label="Créer une playlist" title="Créer une playlist" onclick={nouvelle}>
         <Icone nom="plus" />
@@ -96,7 +97,14 @@
 
     <div class="elements">
       {#if filtre === "tout" || filtre === "playlists"}
-        <button class="element" class:actif={actif({ type: "favoris" })} onclick={() => aller({ type: "favoris" })}>
+        <button class="element" title="Playlist aléatoire" disabled={!bibliotheque.pistes.length} onclick={() => choixAleatoire.generer(bibliotheque.pistes)}>
+          <span class="vignette generer"><Icone nom="aleatoire" taille={20} /></span>
+          <span class="textes">
+            <span class="nom">Playlist aléatoire</span>
+            <span class="detail">Générer et écouter</span>
+          </span>
+        </button>
+        <button class="element" title="Titres likés" class:actif={actif({ type: "favoris" })} onclick={() => aller({ type: "favoris" })}>
           <span class="vignette favoris"><Icone nom="coeur" taille={18} /></span>
           <span class="textes">
             <span class="nom">Titres likés</span>
@@ -106,6 +114,7 @@
         {#each bibliotheque.playlists as pl (pl.id)}
           <button
             class="element"
+            title={pl.nom}
             class:actif={actif({ type: "playlist", id: pl.id })}
             class:depot={depot === pl.id}
             onclick={() => aller({ type: "playlist", id: pl.id })}
@@ -151,7 +160,7 @@
       {#if filtre === "tout"}
         <hr />
         {#each [["titres", "note", "Tous les titres"], ["albums", "album", "Albums"], ["artistes", "micro", "Artistes"]] as [type, icone, libelle] (type)}
-          <button class="element" class:actif={vue.type === type} onclick={() => aller({ type } as Vue)}>
+          <button class="element" title={libelle} class:actif={vue.type === type} onclick={() => aller({ type } as Vue)}>
             <span class="vignette neutre"><Icone nom={icone as NomIcone} taille={18} /></span>
             <span class="textes"><span class="nom">{libelle}</span></span>
           </button>
@@ -170,9 +179,9 @@
           {/if}
         </div>
       {/if}
-      <button class="lien petit" class:actif={actif({ type: "reglages" })} onclick={() => aller({ type: "reglages" })}>
+      <button class="lien petit" title="Réglages" class:actif={actif({ type: "reglages" })} onclick={() => aller({ type: "reglages" })}>
         <Icone nom="reglages" taille={18} />
-        Réglages
+        <span class="libelle">Réglages</span>
       </button>
     </footer>
   </section>
@@ -305,6 +314,10 @@
   .vignette.favoris {
     background: linear-gradient(135deg, #4b2bd6, #9b8cf0);
   }
+  .vignette.generer {
+    background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 35%, #14141c));
+    color: #111;
+  }
   .vignette.neutre {
     background: rgb(255 255 255 / 0.08);
     color: var(--texte-doux);
@@ -355,6 +368,55 @@
   @keyframes tourner {
     to {
       transform: rotate(360deg);
+    }
+  }
+
+  .bloc {
+    border: 1px solid var(--bord);
+    box-shadow: var(--relief);
+  }
+  .logo span {
+    background: linear-gradient(90deg, #fff, var(--accent));
+    background-clip: text;
+    -webkit-background-clip: text;
+    color: transparent;
+  }
+  .lien.actif,
+  .element.actif {
+    border-radius: 10px;
+    background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 24%, transparent), transparent);
+    box-shadow: inset 3px 0 0 var(--accent);
+  }
+
+  .element {
+    transition: background 0.18s, transform 0.18s;
+  }
+  .element:active {
+    transform: scale(0.97);
+  }
+  @media (max-width: 1100px) {
+    .bloc {
+      padding: 8px 6px;
+    }
+    .libelle,
+    .textes,
+    .filtres,
+    .scan,
+    .element :global(.egaliseur),
+    .logo span {
+      display: none;
+    }
+    .logo,
+    .lien,
+    .element {
+      justify-content: center;
+    }
+    header {
+      flex-direction: column;
+    }
+    .elements {
+      margin: 0;
+      padding: 0;
     }
   }
 </style>

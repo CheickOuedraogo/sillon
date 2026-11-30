@@ -103,14 +103,20 @@ export function regrouperArtistes(pistes: Piste[], albums: Album[]): Artiste[] {
   return [...artistes.values()].sort((x, y) => comparer(x.nom, y.nom));
 }
 
+/** Chaque mot doit apparaître dans le texte, avec ou sans apostrophes et points. */
+export function contient(texte: string, mots: string[]): boolean {
+  const simple = normaliser(texte).replace(/’/g, "'");
+  const colle = simple.replace(/['.]/g, "");
+  return mots.every((m) => simple.includes(m) || colle.includes(m));
+}
+
 /** Chaque mot de la requête doit apparaître dans le titre, l'artiste ou l'album. */
 export function correspond(p: Piste, mots: string[]): boolean {
-  const texte = normaliser(`${p.titre} ${p.artiste} ${p.album} ${p.artisteAlbum} ${p.genre ?? ""}`);
-  return mots.every((m) => texte.includes(m));
+  return contient(`${p.titre} ${p.artiste} ${p.album} ${p.artisteAlbum} ${p.genre ?? ""}`, mots);
 }
 
 export function motsRecherche(requete: string): string[] {
-  return normaliser(requete).split(/\s+/).filter(Boolean);
+  return normaliser(requete).replace(/’/g, "'").split(/\s+/).filter(Boolean);
 }
 
 /** Mélange de Fisher-Yates, sans modifier le tableau d'origine. */
@@ -121,6 +127,24 @@ export function melanger<T>(tableau: readonly T[], aleatoire = Math.random): T[]
     [copie[i], copie[j]] = [copie[j], copie[i]];
   }
   return copie;
+}
+
+/** Pistes dont la note (0 = sans note) est comprise entre `min` et `max`. */
+export function filtrerParNote(pistes: Piste[], min: number, max: number): Piste[] {
+  return pistes.filter((p) => p.note >= min && p.note <= max);
+}
+
+/** Tire au hasard `taille` pistes (0 = toutes) dans la plage de notes. */
+export function tirerPlaylist(pistes: Piste[], taille: number, min: number, max: number): Piste[] {
+  const melange = melanger(filtrerParNote(pistes, min, max));
+  return taille > 0 ? melange.slice(0, taille) : melange;
+}
+
+/** « Base », puis « Base 2 », « Base 3 »… selon les noms déjà pris. */
+export function nomLibre(base: string, pris: string[]): string {
+  let nom = base;
+  for (let n = 2; pris.includes(nom); n++) nom = `${base} ${n}`;
+  return nom;
 }
 
 export function salutation(heure = new Date().getHours()): string {

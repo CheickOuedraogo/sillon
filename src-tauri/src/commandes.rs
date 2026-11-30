@@ -3,7 +3,8 @@
 use crate::db::{Base, Piste, Playlist};
 use crate::erreur::{Erreur, Resultat};
 use crate::lecteur::{Etat, Lecteur};
-use crate::{media, scanner};
+use crate::paroles::{self, Candidat, Paroles};
+use crate::{ffmpeg, media, scanner};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -85,6 +86,11 @@ pub fn scanner_bibliotheque(handle: AppHandle, app: State<Application>) -> Resul
 #[tauri::command]
 pub fn basculer_favori(app: State<Application>, id: i64) -> Resultat<bool> {
     app.base.basculer_favori(id)
+}
+
+#[tauri::command]
+pub fn noter(app: State<Application>, ids: Vec<i64>, note: i64) -> Resultat<()> {
+    app.base.noter(&ids, note)
 }
 
 // ---- Playlists ---------------------------------------------------------------
@@ -184,7 +190,107 @@ pub fn arreter(handle: AppHandle, app: State<Application>) {
     media::etat(&handle, None, 0.0);
 }
 
+#[tauri::command(async)]
+pub fn ffmpeg_disponible() -> bool {
+    ffmpeg::disponible()
+}
+
 #[tauri::command]
 pub fn etat_lecteur(app: State<Application>) -> Etat {
     app.lecteur.etat()
+}
+
+// ---- Paroles -----------------------------------------------------------------
+
+fn piste(app: &Application, id: i64) -> Resultat<Piste> {
+    app.base
+        .piste(id)?
+        .ok_or_else(|| Erreur("piste introuvable".into()))
+}
+
+/// Paroles enregistrées dans Sillon, sinon fichier `.lrc` ou métadonnées.
+fn paroles_de(app: &Application, id: i64) -> Resultat<Option<Paroles>> {
+    if let Some(p) = app.base.paroles(id)? {
+        return Ok(Some(p));
+    }
+    Ok(paroles::lire_fichier(Path::new(&piste(app, id)?.chemin)))
+}
+
+/// Contenu à écrire sur disque, décalage compris.
+fn contenu_a_ecrire(app: &Application, id: i64) -> Resultat<String> {
+    let p = paroles_de(app, id)?.ok_or_else(|| Erreur("aucune parole à écrire".into()))?;
+    match (p.synchronisees, p.texte) {
+        (Some(lrc), _) => Ok(paroles::decaler(&lrc, p.decalage)),
+        (None, Some(texte)) => Ok(texte),
+        _ => Err("aucune parole à écrire".into()),
+    }
+}
+
+#[tauri::command(async)]
+pub fn paroles_locales(app: State<Application>, id: i64) -> Resultat<Option<Paroles>> {
+    paroles_de(&app, id)
+}
+
+/// Interroge les services en ligne : uniquement à la demande de l'utilisateur.
+#[tauri::command(async)]
+pub fn chercher_paroles(
+    app: State<Application>,
+    id: i64,
+    titre: String,
+    artiste: String,
+) -> Resultat<Vec<Candidat>> {
+    paroles::rechercher(&piste(&app, id)?, &titre, &artiste)
+}
+
+#[tauri::command]
+pub fn enregistrer_paroles(
+    app: State<Application>,
+    id: i64,
+    synchronisees: Option<String>,
+    texte: Option<String>,
+    source: Option<String>,
+) -> Resultat<()> {
+    app.base.enregistrer_paroles(
+        id,
+        synchronisees.as_deref(),
+        texte.as_deref(),
+        source.as_deref(),
+        0.0,
+    )
+}
+
+#[tauri::command]
+pub fn supprimer_paroles(app: State<Application>, id: i64) -> Resultat<()> {
+    app.base.supprimer_paroles(id)
+}
+
+#[tauri::command(async)]
+pub fn decaler_paroles(app: State<Application>, id: i64, decalage: f64) -> Resultat<()> {
+    let p = paroles_de(&app, id)?.ok_or_else(|| Erreur("aucune parole".into()))?;
+    app.base.enregistrer_paroles(
+        id,
+        p.synchronisees.as_deref(),
+        p.texte.as_deref(),
+        p.source.as_deref(),
+        decalage.clamp(-60.0, 60.0),
+    )
+}
+
+#[tauri::command(async)]
+pub fn exporter_paroles(app: State<Application>, id: i64, ecraser: bool) -> Resultat<String> {
+    let contenu = contenu_a_ecrire(&app, id)?;
+    let chemin = piste(&app, id)?.chemin;
+    let destination = paroles::exporter_lrc(Path::new(&chemin), &contenu, ecraser)?;
+    Ok(destination.to_string_lossy().into_owned())
+}
+
+/// Modifie le fichier audio : l'interface demande confirmation avant.
+#[tauri::command(async)]
+pub fn integrer_paroles(app: State<Application>, id: i64) -> Resultat<()> {
+    let contenu = contenu_a_ecrire(&app, id)?;
+    let chemin = piste(&app, id)?.chemin;
+    if scanner::est_video(Path::new(&chemin)) {
+        return Err("Sillon ne modifie pas les vidéos : utilise « Exporter .lrc »".into());
+    }
+    paroles::integrer(Path::new(&chemin), &contenu)
 }

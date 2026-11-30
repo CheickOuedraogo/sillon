@@ -5,21 +5,29 @@
 
 use crate::db::{Base, NouvellePiste};
 use crate::erreur::Resultat;
+use crate::ffmpeg;
 use image::GenericImageView;
 use lofty::file::{AudioFile, TaggedFileExt};
 use lofty::prelude::{Accessor, ItemKey};
-use lofty::tag::Tag;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::time::UNIX_EPOCH;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{mpsc, Arc, Mutex, OnceLock};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 use walkdir::WalkDir;
 
-pub const EXTENSIONS: &[&str] = &["mp3", "flac", "ogg", "oga", "m4a", "wav", "aif", "aiff"];
+const EXTENSIONS_AUDIO: &[&str] = &[
+    "mp3", "flac", "ogg", "oga", "opus", "m4a", "wav", "aif", "aiff",
+];
+/// Vidéos : seul le son est joué, une image sert de jaquette.
+const EXTENSIONS_VIDEO: &[&str] = &["mp4", "m4v", "mkv", "webm", "mov", "avi"];
 
 const NOMS_POCHETTE: &[&str] = &["cover", "folder", "front", "album", "pochette"];
 const TAILLE_POCHETTE: u32 = 600;
-const TAILLE_LOT: usize = 200;
+/// Les pistes sont enregistrées au fil de l'eau pour apparaître sans attendre.
+const TAILLE_LOT: usize = 25;
+const DELAI_LOT: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -38,12 +46,19 @@ pub struct Bilan {
     pub erreurs: usize,
 }
 
-pub fn est_audio(chemin: &Path) -> bool {
+fn extension_parmi(chemin: &Path, liste: &[&str]) -> bool {
     chemin
         .extension()
         .and_then(|e| e.to_str())
-        .map(|e| EXTENSIONS.contains(&e.to_ascii_lowercase().as_str()))
-        .unwrap_or(false)
+        .is_some_and(|e| liste.contains(&e.to_ascii_lowercase().as_str()))
+}
+
+pub fn est_video(chemin: &Path) -> bool {
+    extension_parmi(chemin, EXTENSIONS_VIDEO)
+}
+
+pub fn est_media(chemin: &Path) -> bool {
+    est_video(chemin) || extension_parmi(chemin, EXTENSIONS_AUDIO)
 }
 
 fn date_modification(chemin: &Path) -> i64 {
@@ -75,7 +90,7 @@ pub fn scanner(
             .follow_links(true)
             .into_iter()
             .filter_map(|e| e.ok())
-            .filter(|e| e.file_type().is_file() && est_audio(e.path()))
+            .filter(|e| e.file_type().is_file() && est_media(e.path()))
         {
             let chemin = entree.path().to_string_lossy().into_owned();
             presents.insert(chemin.clone());
@@ -98,40 +113,68 @@ pub fn scanner(
 
     // 3. Lecture des métadonnées des fichiers nouveaux ou modifiés.
     let total = a_traiter.len();
-    let mut cache_pochettes: HashMap<PathBuf, Option<(String, String)>> = HashMap::new();
-    let mut lot = Vec::with_capacity(TAILLE_LOT);
+    let pochettes = Pochettes::new(dossier_pochettes);
+    let avec_ffmpeg = ffmpeg::disponible();
+    let suivant = AtomicUsize::new(0);
+    let fils = std::thread::available_parallelism()
+        .map_or(2, |n| n.get())
+        .min(8);
 
-    for (i, (dossier, chemin)) in a_traiter.iter().enumerate() {
-        let deja_connu = connus
-            .get(dossier)
-            .is_some_and(|d| d.contains_key(&*chemin.to_string_lossy()));
-        match lire_piste(dossier, chemin, dossier_pochettes, &mut cache_pochettes) {
-            Ok(p) => {
-                if deja_connu {
-                    bilan.mises_a_jour += 1;
-                } else {
-                    bilan.ajoutees += 1;
+    // Les fichiers sont lus en parallèle ; seul ce fil écrit dans la base.
+    std::thread::scope(|portee| -> Resultat<()> {
+        let (envoi, reception) = mpsc::channel();
+        for _ in 0..fils.min(total) {
+            let envoi = envoi.clone();
+            let (a_traiter, pochettes, suivant) = (&a_traiter, &pochettes, &suivant);
+            portee.spawn(move || {
+                while let Some((dossier, chemin)) =
+                    a_traiter.get(suivant.fetch_add(1, Ordering::Relaxed))
+                {
+                    let resultat = lire_piste(dossier, chemin, pochettes, avec_ffmpeg);
+                    if envoi.send((dossier, chemin, resultat)).is_err() {
+                        break;
+                    }
                 }
-                lot.push(p);
-            }
-            Err(e) => {
-                bilan.erreurs += 1;
-                eprintln!("[sillon] lecture impossible : {} ({e})", chemin.display());
-            }
-        }
-        if lot.len() >= TAILLE_LOT {
-            base.enregistrer_pistes(&lot)?;
-            lot.clear();
-        }
-        if i % 25 == 0 {
-            progression(Progression {
-                traites: i,
-                total,
-                termine: false,
             });
         }
-    }
-    base.enregistrer_pistes(&lot)?;
+        drop(envoi);
+
+        let mut lot = Vec::with_capacity(TAILLE_LOT);
+        let mut dernier = Instant::now();
+        for (traites, (dossier, chemin, resultat)) in reception.into_iter().enumerate() {
+            match resultat {
+                // Vidéo muette, ou illisible sans ffmpeg : rien à ajouter.
+                Ok(None) => {}
+                Ok(Some(p)) => {
+                    if connus
+                        .get(dossier)
+                        .is_some_and(|d| d.contains_key(&p.chemin))
+                    {
+                        bilan.mises_a_jour += 1;
+                    } else {
+                        bilan.ajoutees += 1;
+                    }
+                    lot.push(p);
+                }
+                Err(e) => {
+                    bilan.erreurs += 1;
+                    eprintln!("[sillon] lecture impossible : {} ({e})", chemin.display());
+                }
+            }
+            if lot.len() >= TAILLE_LOT || dernier.elapsed() >= DELAI_LOT {
+                base.enregistrer_pistes(&lot)?;
+                lot.clear();
+                dernier = Instant::now();
+                progression(Progression {
+                    traites: traites + 1,
+                    total,
+                    termine: false,
+                });
+            }
+        }
+        base.enregistrer_pistes(&lot)
+    })?;
+
     progression(Progression {
         traites: total,
         total,
@@ -147,84 +190,207 @@ fn nom_sans_extension(chemin: &Path) -> String {
         .unwrap_or_default()
 }
 
-fn texte(tag: Option<&Tag>, f: impl Fn(&Tag) -> Option<String>) -> Option<String> {
-    tag.and_then(f)
-        .map(|s| s.trim().to_string())
+/// Métadonnées communes, quelle que soit la bibliothèque qui les a lues.
+#[derive(Default)]
+struct Metadonnees {
+    titre: Option<String>,
+    artiste: Option<String>,
+    album: Option<String>,
+    artiste_album: Option<String>,
+    genre: Option<String>,
+    annee: Option<i64>,
+    numero: Option<i64>,
+    disque: Option<i64>,
+    duree: f64,
+    image: Option<Vec<u8>>,
+}
+
+fn propre(valeur: Option<&str>) -> Option<String> {
+    valeur
+        .map(str::trim)
         .filter(|s| !s.is_empty())
+        .map(String::from)
+}
+
+fn lire_etiquettes(chemin: &Path) -> Resultat<Metadonnees> {
+    let fichier = lofty::read_from_path(chemin)?;
+    let duree = fichier.properties().duration().as_secs_f64();
+    // La jaquette peut se trouver dans n'importe laquelle des étiquettes.
+    let image = fichier
+        .tags()
+        .iter()
+        .find_map(|t| t.pictures().first())
+        .map(|p| p.data().to_vec());
+    let Some(tag) = fichier.primary_tag().or_else(|| fichier.first_tag()) else {
+        return Ok(Metadonnees {
+            duree,
+            image,
+            ..Metadonnees::default()
+        });
+    };
+    Ok(Metadonnees {
+        titre: propre(tag.title().as_deref()),
+        artiste: propre(tag.artist().as_deref()),
+        album: propre(tag.album().as_deref()),
+        artiste_album: propre(tag.get_string(ItemKey::AlbumArtist)),
+        genre: propre(tag.genre().as_deref()),
+        annee: tag.date().map(|d| d.year as i64),
+        numero: tag.track().map(i64::from),
+        disque: tag.disk().map(i64::from),
+        duree,
+        image,
+    })
+}
+
+fn depuis_ffprobe(infos: &ffmpeg::Infos) -> Metadonnees {
+    let e = |cle: &str| infos.etiquettes.get(cle).cloned();
+    // « 3/12 » → 3
+    let nombre = |cle: &str| e(cle).and_then(|v| v.split('/').next()?.trim().parse().ok());
+    Metadonnees {
+        titre: e("title"),
+        artiste: e("artist"),
+        album: e("album"),
+        artiste_album: e("album_artist"),
+        genre: e("genre"),
+        annee: e("date").and_then(|d| d.get(..4)?.parse().ok()),
+        numero: nombre("track"),
+        disque: nombre("disc"),
+        duree: infos.duree,
+        image: None,
+    }
+}
+
+/// « Artiste - Titre.ext » : utile pour les fichiers sans métadonnées.
+fn depuis_nom(nom: &str) -> (Option<String>, String) {
+    match nom.split_once(" - ") {
+        Some((artiste, titre))
+            if !titre.trim().is_empty() && artiste.trim().chars().any(|c| !c.is_ascii_digit()) =>
+        {
+            (Some(artiste.trim().into()), titre.trim().into())
+        }
+        _ => (None, nom.into()),
+    }
 }
 
 fn lire_piste(
     dossier: &str,
     chemin: &Path,
-    dossier_pochettes: &Path,
-    cache: &mut HashMap<PathBuf, Option<(String, String)>>,
-) -> Resultat<NouvellePiste> {
-    let fichier = lofty::read_from_path(chemin)?;
-    let tag = fichier.primary_tag().or_else(|| fichier.first_tag());
-    let duree = fichier.properties().duration().as_secs_f64();
-
-    let titre = texte(tag, |t| t.title().map(|s| s.into_owned()))
-        .unwrap_or_else(|| nom_sans_extension(chemin));
-    let artiste = texte(tag, |t| t.artist().map(|s| s.into_owned()))
-        .unwrap_or_else(|| "Artiste inconnu".into());
-    let album =
-        texte(tag, |t| t.album().map(|s| s.into_owned())).unwrap_or_else(|| "Album inconnu".into());
-    let artiste_album = texte(tag, |t| {
-        t.get_string(ItemKey::AlbumArtist).map(String::from)
-    })
-    .unwrap_or_else(|| artiste.clone());
-    let genre = texte(tag, |t| t.genre().map(|s| s.into_owned()));
-    let annee = tag.and_then(|t| t.date()).map(|d| d.year as i64);
-    let numero = tag.and_then(|t| t.track()).map(i64::from);
-    let disque = tag.and_then(|t| t.disk()).map(i64::from);
-
-    // Une seule pochette par album : la clé regroupe artiste + album.
-    let cle = format!(
-        "{}\u{0}{}",
-        artiste_album.to_lowercase(),
-        album.to_lowercase()
-    );
-    let fichier_pochette = dossier_pochettes.join(format!(
-        "{}.jpg",
-        sha1_smol::Sha1::from(cle.as_bytes()).digest()
-    ));
-    let repertoire = chemin.parent().unwrap_or(chemin).to_path_buf();
-
-    let pochette = match cache.get(&fichier_pochette) {
-        Some(p) => p.clone(),
-        None => {
-            let image = tag
-                .and_then(|t| t.pictures().first())
-                .map(|p| p.data().to_vec())
-                .or_else(|| pochette_du_dossier(&repertoire));
-            let resultat = image.and_then(|octets| {
-                enregistrer_pochette(&octets, &fichier_pochette)
-                    .map_err(|e| {
-                        eprintln!("[sillon] pochette illisible : {} ({e})", chemin.display())
-                    })
-                    .ok()
-            });
-            cache.insert(fichier_pochette.clone(), resultat.clone());
-            resultat
+    pochettes: &Pochettes,
+    avec_ffmpeg: bool,
+) -> Resultat<Option<NouvellePiste>> {
+    let video = est_video(chemin);
+    // Sans ffmpeg une vidéo serait illisible : elle sera ajoutée une fois installé.
+    if video && !avec_ffmpeg {
+        return Ok(None);
+    }
+    let sonde = || avec_ffmpeg.then(|| ffmpeg::analyser(chemin)).flatten();
+    // ffprobe est indispensable aux vidéos non MP4, et sait écarter les muettes.
+    let mut infos = if video { sonde() } else { None };
+    if infos.as_ref().is_some_and(|i| !i.a_du_son) {
+        return Ok(None);
+    }
+    let mut m = match lire_etiquettes(chemin) {
+        Ok(mut m) => {
+            if let Some(i) = &infos {
+                if m.titre.is_none() && m.artiste.is_none() {
+                    m = Metadonnees {
+                        image: m.image.take(),
+                        ..depuis_ffprobe(i)
+                    };
+                }
+            }
+            m
+        }
+        Err(e) => {
+            infos = infos.or_else(sonde);
+            match &infos {
+                Some(i) if i.a_du_son => depuis_ffprobe(i),
+                _ => return Err(e),
+            }
         }
     };
 
-    Ok(NouvellePiste {
+    let nom = nom_sans_extension(chemin);
+    if m.titre.is_none() && m.artiste.is_none() {
+        let (artiste, titre) = depuis_nom(&nom);
+        m.artiste = artiste;
+        m.titre = Some(titre);
+    }
+    let artiste = m.artiste.unwrap_or_else(|| "Artiste inconnu".into());
+
+    // Ordre de préférence : image intégrée, image de même nom, image de la
+    // vidéo, puis image du dossier.
+    let repertoire = chemin.parent().unwrap_or(chemin);
+    let image = m
+        .image
+        .or_else(|| image_de_meme_nom(chemin))
+        .or_else(|| infos.as_ref().and_then(|i| ffmpeg::image(chemin, i)))
+        .or_else(|| pochette_du_dossier(repertoire));
+    let pochette = image.and_then(|octets| pochettes.enregistrer(&octets, chemin));
+
+    Ok(Some(NouvellePiste {
         chemin: chemin.to_string_lossy().into_owned(),
         dossier: dossier.to_string(),
-        titre,
+        titre: m.titre.unwrap_or(nom),
+        artiste_album: m.artiste_album.unwrap_or_else(|| artiste.clone()),
         artiste,
-        album,
-        artiste_album,
-        annee,
-        numero,
-        disque,
-        genre,
-        duree,
+        album: m
+            .album
+            .unwrap_or_else(|| if video { "Vidéos" } else { "Album inconnu" }.into()),
+        annee: m.annee,
+        numero: m.numero,
+        disque: m.disque,
+        genre: m.genre,
+        duree: m.duree,
         pochette: pochette.as_ref().map(|p| p.0.clone()),
         couleur: pochette.map(|p| p.1),
         modifie_le: date_modification(chemin),
-    })
+    }))
+}
+
+/// Pochettes déjà produites pendant le scan. Chacune est nommée d'après le
+/// contenu de l'image : deux morceaux ne partagent une jaquette que si elle est
+/// réellement identique.
+struct Pochettes<'a> {
+    dossier: &'a Path,
+    /// Une case par image : deux fils ne la traitent jamais en même temps.
+    connues: Mutex<HashMap<String, Case>>,
+}
+
+type Case = Arc<OnceLock<Option<(String, String)>>>;
+
+impl<'a> Pochettes<'a> {
+    fn new(dossier: &'a Path) -> Self {
+        Pochettes {
+            dossier,
+            connues: Mutex::default(),
+        }
+    }
+
+    fn enregistrer(&self, octets: &[u8], origine: &Path) -> Option<(String, String)> {
+        let cle = sha1_smol::Sha1::from(octets).digest().to_string();
+        let destination = self.dossier.join(format!("{cle}.jpg"));
+        let case = self
+            .connues
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .entry(cle)
+            .or_default()
+            .clone();
+        case.get_or_init(|| {
+            enregistrer_pochette(octets, &destination)
+                .map_err(|e| eprintln!("[sillon] pochette illisible : {} ({e})", origine.display()))
+                .ok()
+        })
+        .clone()
+    }
+}
+
+/// Image portant le même nom que le fichier (`morceau.jpg` pour `morceau.mp4`).
+fn image_de_meme_nom(chemin: &Path) -> Option<Vec<u8>> {
+    ["jpg", "jpeg", "png", "webp"]
+        .iter()
+        .find_map(|e| std::fs::read(chemin.with_extension(e)).ok())
 }
 
 /// Cherche une image du type `cover.jpg` à côté des fichiers audio.
@@ -259,11 +425,8 @@ fn pochette_du_dossier(repertoire: &Path) -> Option<Vec<u8>> {
 fn enregistrer_pochette(octets: &[u8], destination: &Path) -> Resultat<(String, String)> {
     let image = image::load_from_memory(octets)?;
     let miniature = if image.width() > TAILLE_POCHETTE || image.height() > TAILLE_POCHETTE {
-        image.resize(
-            TAILLE_POCHETTE,
-            TAILLE_POCHETTE,
-            image::imageops::FilterType::Triangle,
-        )
+        // Réduction par moyenne de blocs : bien plus rapide qu'un filtre, sans perte visible ici.
+        image.thumbnail(TAILLE_POCHETTE, TAILLE_POCHETTE)
     } else {
         image
     };
@@ -307,10 +470,21 @@ mod tests {
 
     #[test]
     fn reconnait_les_extensions_audio() {
-        assert!(est_audio(Path::new("/a/b.FLAC")));
-        assert!(est_audio(Path::new("c.mp3")));
-        assert!(!est_audio(Path::new("cover.jpg")));
-        assert!(!est_audio(Path::new("sans_extension")));
+        assert!(est_media(Path::new("/a/b.FLAC")));
+        assert!(est_media(Path::new("c.mp3")));
+        assert!(est_video(Path::new("clip.MKV")));
+        assert!(!est_media(Path::new("cover.jpg")));
+        assert!(!est_media(Path::new("sans_extension")));
+    }
+
+    #[test]
+    fn deduit_artiste_et_titre_du_nom() {
+        assert_eq!(
+            depuis_nom("Nova Lune - Ressac"),
+            (Some("Nova Lune".into()), "Ressac".into())
+        );
+        assert_eq!(depuis_nom("01 - Intro"), (None, "01 - Intro".into()));
+        assert_eq!(depuis_nom("Ressac"), (None, "Ressac".into()));
     }
 
     #[test]
@@ -321,5 +495,33 @@ mod tests {
             image::Rgb([200, 40, 40]),
         ));
         assert_eq!(couleur_dominante(&image), "#c82828");
+    }
+
+    /// Test manuel : `SILLON_DOSSIER=… cargo test -- --ignored scanne_un_dossier`.
+    #[test]
+    #[ignore]
+    fn scanne_un_dossier() {
+        let dossier = std::env::var("SILLON_DOSSIER").unwrap();
+        let cache = Path::new(&dossier).with_extension("pochettes");
+        let base = Base::en_memoire().unwrap();
+        base.ajouter_dossier(&dossier).unwrap();
+        println!("{:?}", scanner(&base, &cache, |_| {}).unwrap());
+        for p in base.pistes().unwrap() {
+            let son = if est_video(Path::new(&p.chemin)) || p.chemin.ends_with("opus") {
+                let flac = ffmpeg::extraire_son(Path::new(&p.chemin), &cache.join("audio"));
+                flac.map(|_| "ok".into()).unwrap_or_else(|e| e)
+            } else {
+                "direct".into()
+            };
+            let image = p.pochette.as_deref().and_then(|c| Path::new(c).file_stem());
+            println!(
+                "{} | {} | {} | {:.0}s | image {} | son {son}",
+                Path::new(&p.chemin).file_name().unwrap().to_string_lossy(),
+                p.artiste,
+                p.album,
+                p.duree,
+                image.map_or("aucune".into(), |s| s.to_string_lossy()[..6].to_string()),
+            );
+        }
     }
 }

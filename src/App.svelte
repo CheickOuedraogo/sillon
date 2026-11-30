@@ -1,5 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import BandeParoles from "./lib/composants/BandeParoles.svelte";
+  import { paroles } from "./lib/paroles.svelte";
   import { bibliotheque } from "./lib/bibliotheque.svelte";
   import BarreHaut from "./lib/composants/BarreHaut.svelte";
   import BarreLaterale from "./lib/composants/BarreLaterale.svelte";
@@ -7,6 +9,12 @@
   import MenuContextuel from "./lib/composants/MenuContextuel.svelte";
   import PanneauFile from "./lib/composants/PanneauFile.svelte";
   import Toasts from "./lib/composants/Toasts.svelte";
+  import Ambiance from "./lib/composants/Ambiance.svelte";
+  import DialogueAleatoire from "./lib/composants/DialogueAleatoire.svelte";
+  import Confirmation from "./lib/composants/Confirmation.svelte";
+  import Paroles from "./lib/vues/Paroles.svelte";
+  import { accentDepuis } from "./lib/couleurs";
+  import { ecouterSpectre } from "./lib/spectre";
   import { lecteur } from "./lib/lecteur.svelte";
   import { nav, vueCourante } from "./lib/navigation.svelte";
   import { gererClavier } from "./lib/raccourcis";
@@ -42,6 +50,19 @@
     return null;
   });
 
+  const pleinCadre = $derived(vue.type === "immersif" || vue.type === "paroles");
+
+  // Les paroles suivent le titre en cours, quelle que soit la page.
+  $effect(() => {
+    paroles.charger(lecteur.pisteId);
+  });
+  const bande = $derived(ui.bandeParoles && lecteur.piste != null && vue.type !== "paroles");
+
+  // Toute l'interface prend la teinte de la pochette en cours.
+  $effect(() => {
+    document.documentElement.style.setProperty("--accent", accentDepuis(lecteur.piste?.couleur));
+  });
+
   // Remonte en haut à chaque changement de page.
   $effect(() => {
     void nav.index;
@@ -56,58 +77,70 @@
   onMount(async () => {
     await bibliotheque.initialiser();
     await lecteur.initialiser();
+    await ecouterSpectre();
   });
 </script>
 
 <svelte:window onkeydown={gererClavier} />
 <svelte:document oncontextmenu={(e) => e.preventDefault()} />
 
+<Ambiance pochette={lecteur.piste?.pochette ?? null} couleur={lecteur.piste?.couleur ?? null} />
+
 <div class="app" class:sans-panneau={!ui.panneauFile}>
   <BarreLaterale />
 
   <main style:--couleur-page={couleur ?? "#2a2a3a"}>
     <div class="defilement" bind:this={defilement} onscroll={defiler}>
-      {#if vue.type !== "immersif"}
+      {#if !pleinCadre}
         <BarreHaut {opacite} couleur={couleur ? `color-mix(in srgb, ${couleur} 55%, #000)` : "#16161c"} />
       {/if}
       <div class="fond" class:degrade={vue.type === "accueil"}></div>
       <div class="vue">
-        {#if !bibliotheque.chargee}
-          <div class="chargement"></div>
-        {:else if vide}
-          <Bienvenue />
-        {:else if vue.type === "accueil"}
-          <Accueil />
-        {:else if vue.type === "recherche"}
-          <Recherche />
-        {:else if vue.type === "titres"}
-          <Titres />
-        {:else if vue.type === "albums"}
-          <Albums />
-        {:else if vue.type === "album"}
-          {#key vue.cle}<Album cle={vue.cle} />{/key}
-        {:else if vue.type === "artistes"}
-          <Artistes />
-        {:else if vue.type === "artiste"}
-          {#key vue.nom}<Artiste nom={vue.nom} />{/key}
-        {:else if vue.type === "playlist"}
-          {#key vue.id}<Playlist id={vue.id} />{/key}
-        {:else if vue.type === "favoris"}
-          <Favoris />
-        {:else if vue.type === "reglages"}
-          <Reglages />
-        {/if}
+        {#key JSON.stringify(vue)}
+          <div class="entree">
+            {#if !bibliotheque.chargee}
+              <div class="chargement"></div>
+            {:else if vide}
+              <Bienvenue />
+            {:else if vue.type === "accueil"}
+              <Accueil />
+            {:else if vue.type === "recherche"}
+              <Recherche />
+            {:else if vue.type === "titres"}
+              <Titres />
+            {:else if vue.type === "albums"}
+              <Albums />
+            {:else if vue.type === "album"}
+              {#key vue.cle}<Album cle={vue.cle} />{/key}
+            {:else if vue.type === "artistes"}
+              <Artistes />
+            {:else if vue.type === "artiste"}
+              {#key vue.nom}<Artiste nom={vue.nom} />{/key}
+            {:else if vue.type === "playlist"}
+              {#key vue.id}<Playlist id={vue.id} />{/key}
+            {:else if vue.type === "favoris"}
+              <Favoris />
+            {:else if vue.type === "reglages"}
+              <Reglages />
+            {/if}
+          </div>
+        {/key}
       </div>
     </div>
-    {#if vue.type === "immersif"}<Immersif />{/if}
+    {#if vue.type === "immersif"}<Immersif />{:else if vue.type === "paroles"}<Paroles />{/if}
   </main>
 
   {#if ui.panneauFile}<PanneauFile />{/if}
 
-  <div class="lecture"><BarreLecture /></div>
+  <div class="lecture">
+    {#if bande}<BandeParoles />{/if}
+    <BarreLecture />
+  </div>
 </div>
 
 <MenuContextuel />
+<Confirmation />
+<DialogueAleatoire />
 <Toasts />
 
 <style>
@@ -115,9 +148,9 @@
     display: grid;
     grid-template-columns: 300px minmax(0, 1fr) 320px;
     grid-template-rows: minmax(0, 1fr) auto;
-    gap: 8px;
+    gap: 10px;
     height: 100vh;
-    padding: 8px 8px 0;
+    padding: 10px;
   }
   .app.sans-panneau {
     grid-template-columns: 300px minmax(0, 1fr);
@@ -127,6 +160,8 @@
     min-width: 0;
     border-radius: var(--rayon);
     background: var(--fond-vue);
+    border: 1px solid var(--bord);
+    box-shadow: var(--relief);
     overflow: hidden;
   }
   .defilement {
@@ -157,6 +192,20 @@
   }
   .lecture {
     grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+  }
+  /* Pas de transformation résiduelle : elle casserait les en-têtes collants. */
+  .entree {
+    animation: entree 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  @keyframes entree {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
   }
   @media (max-width: 1200px) {
     .app {
@@ -164,6 +213,15 @@
     }
     .app.sans-panneau {
       grid-template-columns: 240px minmax(0, 1fr);
+    }
+  }
+  /* Fenêtre réduite : la colonne de gauche se limite aux icônes. */
+  @media (max-width: 1100px) {
+    .app {
+      grid-template-columns: 84px minmax(0, 1fr) 260px;
+    }
+    .app.sans-panneau {
+      grid-template-columns: 84px minmax(0, 1fr);
     }
   }
 </style>

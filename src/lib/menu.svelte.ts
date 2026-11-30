@@ -66,6 +66,14 @@ export function menuPistes(
       ],
     },
   ];
+  elements.push({
+    libelle: "Noter",
+    icone: "etoile",
+    sousMenu: [5, 4, 3, 2, 1, 0].map((n) => ({
+      libelle: n ? "★".repeat(n) : "Retirer la note",
+      action: () => bibliotheque.noter(pistes.map((p) => p.id), n),
+    })),
+  });
   if (unique) {
     elements.push({
       libelle: unique.favori ? "Retirer des titres likés" : "Ajouter aux titres likés",

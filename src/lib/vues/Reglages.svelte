@@ -1,8 +1,10 @@
 <script lang="ts">
+  import { api } from "../api";
   import { bibliotheque } from "../bibliotheque.svelte";
   import Icone from "../composants/Icone.svelte";
   import { choisirDossier } from "../dossiers";
   import { dureeLongue, pluriel } from "../outils";
+  import { confirmer } from "../paroles.svelte";
   import { raccourcis } from "../raccourcis";
 
   const total = $derived(bibliotheque.pistes.reduce((s, p) => s + p.duree, 0));
@@ -13,12 +15,12 @@
 
   <section>
     <h2>Dossiers de musique</h2>
-    <p class="aide">Sillon surveille ces dossiers et leurs sous-dossiers. Les fichiers ne sont jamais modifiés.</p>
+    <p class="aide">Sillon surveille ces dossiers et leurs sous-dossiers. Les fichiers ne sont modifiés que si tu intègres des paroles.</p>
     {#each bibliotheque.dossiers as d (d)}
       <div class="dossier">
         <Icone nom="dossier" />
         <span>{d}</span>
-        <button class="retirer" onclick={() => confirm(`Retirer ${d} de la bibliothèque ?`) && bibliotheque.retirerDossier(d)}>Retirer</button>
+        <button class="retirer" onclick={() => confirmer(`Retirer ${d} de la bibliothèque ?`).then((ok) => { if (ok) bibliotheque.retirerDossier(d); })}>Retirer</button>
       </div>
     {:else}
       <p class="aide">Aucun dossier pour l'instant.</p>
@@ -39,7 +41,12 @@
       <div><strong>{bibliotheque.artistes.length.toLocaleString("fr-FR")}</strong><span>artistes</span></div>
       <div><strong>{dureeLongue(total)}</strong><span>d'écoute</span></div>
     </div>
-    <p class="aide">Formats lus : MP3, FLAC, OGG Vorbis, M4A (AAC et ALAC), WAV, AIFF. {pluriel(bibliotheque.playlists.length, "playlist")}.</p>
+    <p class="aide">Formats lus : MP3, FLAC, OGG, Opus, M4A (AAC et ALAC), WAV, AIFF, et le son des vidéos MP4, MKV, WebM, MOV, AVI. {pluriel(bibliotheque.playlists.length, "playlist")}.</p>
+    {#await api.ffmpegDisponible() then present}
+      {#if !present}
+        <p class="aide alerte">ffmpeg n'est pas installé : les vidéos sont ignorées et les fichiers Opus ne seront pas lus. Installe-le puis réanalyse la bibliothèque.</p>
+      {/if}
+    {/await}
   </section>
 
   <section>
@@ -78,6 +85,9 @@
     color: var(--texte-doux);
     font-size: 14px;
     margin-bottom: 16px;
+  }
+  .alerte {
+    color: #fbbf24;
   }
   .dossier {
     display: flex;

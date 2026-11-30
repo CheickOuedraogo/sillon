@@ -7,6 +7,7 @@
   import Mosaique from "../composants/Mosaique.svelte";
   import { lecteur } from "../lecteur.svelte";
   import { ouvrirMenu } from "../menu.svelte";
+  import { confirmer } from "../paroles.svelte";
   import { aller, retour } from "../navigation.svelte";
   import { dureeLongue, pluriel } from "../outils";
 
@@ -25,7 +26,7 @@
         icone: "poubelle",
         danger: true,
         action: async () => {
-          if (!confirm(`Supprimer « ${playlist.nom} » ? Les titres restent dans ta bibliothèque.`)) return;
+          if (!(await confirmer(`Supprimer « ${playlist.nom} » ? Les titres restent dans ta bibliothèque.`))) return;
           await bibliotheque.supprimerPlaylist(playlist.id);
           retour();
         },

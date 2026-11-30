@@ -1,6 +1,7 @@
 <script lang="ts">
   // Rangée d'actions sous un en-tête : lecture, aléatoire, etc.
   import type { Snippet } from "svelte";
+  import { choixAleatoire } from "../aleatoire.svelte";
   import { lecteur } from "../lecteur.svelte";
   import type { Piste } from "../types";
   import BoutonLecture from "./BoutonLecture.svelte";
@@ -20,6 +21,9 @@
   <BoutonLecture enLecture={actif && lecteur.enLecture} onclick={lire} />
   <button class="action" aria-label="Lecture aléatoire" title="Lecture aléatoire" onclick={() => lecteur.lireAleatoire(pistes, source)}>
     <Icone nom="aleatoire" taille={28} />
+  </button>
+  <button class="action" aria-label="Aléatoire par étoiles" title="Aléatoire par étoiles" onclick={() => choixAleatoire.ouvrir(pistes, source)}>
+    <Icone nom="etoileDe" taille={28} />
   </button>
   {@render children?.()}
 </div>

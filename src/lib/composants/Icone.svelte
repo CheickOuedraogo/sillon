@@ -2,6 +2,7 @@
   // Icônes dessinées à la main sur une grille 24×24.
   const chemins = {
     accueil: "M4 10.5 12 4l8 6.5V20a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z",
+    bandeParoles: "M3 4h18v16H3V4zm2 2v8h14V6H5zm2 9.5v2h10v-2H7z",
     recherche: "M10.5 4a6.5 6.5 0 1 0 4.03 11.6l4.43 4.43 1.42-1.42-4.43-4.43A6.5 6.5 0 0 0 10.5 4zm0 2a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9z",
     bibliotheque: "M4 4h2v16H4zm5 0h2v16H9zm5.3.6 1.9-.6 4.5 15-1.9.6z",
     lecture: "M8 5.14v13.72a1 1 0 0 0 1.5.86l11-6.86a1 1 0 0 0 0-1.72l-11-6.86A1 1 0 0 0 8 5.14z",
@@ -35,6 +36,11 @@
     lune: "M12.3 3a9 9 0 1 0 8.7 11.3A7 7 0 0 1 12.3 3z",
     prise: "M5 3h14v2H5zm0 4h14v2H5zm0 4h8v2H5zm0 4h8v2H5zm11-1 5 3-5 3z",
     clavier: "M3 6h18a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zm2 3v2h2V9zm4 0v2h2V9zm4 0v2h2V9zm4 0v2h2V9zM7 13v2h10v-2z",
+    paroles: "M4 5h11v2H4zm0 4h11v2H4zm0 4h7v2H4zm0 4h7v2H4zM17 5h5v3h-3v8.5a3 3 0 1 1-2-2.83z",
+    telecharger: "M11 3h2v10.2l3.8-3.8 1.4 1.4L12 17l-6.2-6.2 1.4-1.4 3.8 3.8zM4 19h16v2H4z",
+    integrer: "M5 3h9l5 5v13H5zm8 2v4h4zm-1 6-4 4h3v4h2v-4h3z",
+    etoile: "M12 2.6l2.9 5.9 6.5.95-4.7 4.6 1.1 6.45L12 17.45 6.2 20.5l1.1-6.45-4.7-4.6 6.5-.95z",
+    etoileDe: "M9 3l2.2 4.5 4.9.7-3.55 3.45.85 4.9L9 14.25l-4.4 2.3.85-4.9L1.9 8.2l4.9-.7zm8 11h5v2h-5zm-3 4h8v2h-8z",
   } as const;
   export type NomIcone = keyof typeof chemins;
 </script>

@@ -1,10 +1,12 @@
 <script lang="ts">
+  import { rebond } from "../animations";
   import { bibliotheque } from "../bibliotheque.svelte";
   import { lecteur } from "../lecteur.svelte";
   import { menuPistes, ouvrirMenu } from "../menu.svelte";
   import { aller } from "../navigation.svelte";
   import { cleAlbum, duree } from "../outils";
   import { ui } from "../ui.svelte";
+  import Etoiles from "./Etoiles.svelte";
   import Icone from "./Icone.svelte";
   import Pochette from "./Pochette.svelte";
 
@@ -55,9 +57,12 @@
           <button class="titre" onclick={() => aller({ type: "album", cle: cleAlbum(p) })}>{p.titre}</button>
           <button class="artiste" onclick={() => aller({ type: "artiste", nom: p.artiste })}>{p.artiste}</button>
         </div>
-        <button class="coeur" class:actif={p.favori} aria-label="Titre liké" onclick={() => bibliotheque.basculerFavori(p.id)}>
+        <button use:rebond class="coeur" class:actif={p.favori} aria-label="Titre liké" onclick={() => bibliotheque.basculerFavori(p.id)}>
           <Icone nom={p.favori ? "coeur" : "coeurVide"} taille={22} />
         </button>
+      </div>
+      <div class="note">
+        <Etoiles note={p.note} taille={24} onchange={(n) => bibliotheque.noter([p.id], n)} />
       </div>
       <dl class="details">
         <div><dt>Album</dt><dd>{p.album}</dd></div>
@@ -135,7 +140,7 @@
     min-height: 0;
     border-radius: var(--rayon);
     background:
-      linear-gradient(180deg, color-mix(in srgb, var(--teinte) 35%, transparent) 0, transparent 420px),
+      linear-gradient(180deg, color-mix(in srgb, var(--teinte) 45%, transparent) 0, transparent 420px),
       var(--fond-panneau);
     transition: background 0.6s;
     overflow: hidden;
@@ -230,6 +235,9 @@
   }
   .coeur.actif {
     color: var(--accent);
+  }
+  .note {
+    margin-bottom: 14px;
   }
   .details {
     display: grid;
@@ -328,5 +336,33 @@
     font-size: 13px;
     color: var(--texte-doux);
     text-align: center;
+  }
+
+  aside {
+    border: 1px solid var(--bord);
+    box-shadow: var(--relief);
+  }
+  .grande {
+    filter: drop-shadow(0 18px 32px color-mix(in srgb, var(--teinte) 70%, transparent));
+  }
+  aside {
+    animation: depuis-la-droite 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  .grande,
+  .details,
+  .carte-suivante {
+    animation: monter 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  @keyframes depuis-la-droite {
+    from {
+      opacity: 0;
+      transform: translateX(24px);
+    }
+  }
+  @keyframes monter {
+    from {
+      opacity: 0;
+      transform: translateY(10px);
+    }
   }
 </style>

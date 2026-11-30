@@ -4,6 +4,7 @@
 //! s'applique une seule fois, dans l'ordre.
 
 use crate::erreur::Resultat;
+use crate::paroles::Paroles;
 use rusqlite::{params, Connection, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -53,6 +54,20 @@ const MIGRATIONS: &[&str] = &[
         PRIMARY KEY (playlist_id, position)
     );
     "#,
+    // v2 : paroles choisies par l'utilisateur
+    r#"
+    CREATE TABLE paroles (
+        piste_id      INTEGER PRIMARY KEY REFERENCES pistes(id) ON DELETE CASCADE,
+        synchronisees TEXT,
+        texte         TEXT,
+        source        TEXT,
+        decalage      REAL NOT NULL DEFAULT 0
+    );
+    "#,
+    // v3 : jaquettes désormais propres à chaque image, tout est à relire
+    "UPDATE pistes SET modifie_le = 0;",
+    // v4 : note de 0 (sans note) à 5
+    "ALTER TABLE pistes ADD COLUMN note INTEGER NOT NULL DEFAULT 0;",
 ];
 
 pub fn maintenant() -> i64 {
@@ -82,10 +97,12 @@ pub struct Piste {
     pub favori: bool,
     pub lectures: i64,
     pub derniere_lecture: Option<i64>,
+    /// De 1 à 5 étoiles, 0 si non noté.
+    pub note: i64,
 }
 
 const COLONNES_PISTE: &str = "id, chemin, titre, artiste, album, artiste_album, annee, numero, \
-     disque, genre, duree, pochette, couleur, ajoute_le, favori, lectures, derniere_lecture";
+     disque, genre, duree, pochette, couleur, ajoute_le, favori, lectures, derniere_lecture, note";
 
 impl Piste {
     fn depuis_ligne(r: &Row) -> rusqlite::Result<Self> {
@@ -107,6 +124,7 @@ impl Piste {
             favori: r.get::<_, i64>(14)? != 0,
             lectures: r.get(15)?,
             derniere_lecture: r.get(16)?,
+            note: r.get(17)?,
         })
     }
 }
@@ -301,11 +319,67 @@ impl Base {
         Ok(favori != 0)
     }
 
+    pub fn noter(&self, ids: &[i64], note: i64) -> Resultat<()> {
+        let mut conn = self.conn();
+        let tx = conn.transaction()?;
+        {
+            let mut stmt = tx.prepare("UPDATE pistes SET note = ?2 WHERE id = ?1")?;
+            for id in ids {
+                stmt.execute(params![id, note.clamp(0, 5)])?;
+            }
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
     pub fn compter_lecture(&self, id: i64) -> Resultat<()> {
         self.conn().execute(
             "UPDATE pistes SET lectures = lectures + 1, derniere_lecture = ?2 WHERE id = ?1",
             params![id, maintenant()],
         )?;
+        Ok(())
+    }
+
+    // ---- Paroles -----------------------------------------------------------
+
+    pub fn paroles(&self, id: i64) -> Resultat<Option<Paroles>> {
+        Ok(self
+            .conn()
+            .query_row(
+                "SELECT synchronisees, texte, source, decalage FROM paroles WHERE piste_id = ?1",
+                [id],
+                |r| {
+                    Ok(Paroles {
+                        synchronisees: r.get(0)?,
+                        texte: r.get(1)?,
+                        origine: "enregistrees".into(),
+                        source: r.get(2)?,
+                        decalage: r.get(3)?,
+                    })
+                },
+            )
+            .optional()?)
+    }
+
+    pub fn enregistrer_paroles(
+        &self,
+        id: i64,
+        synchronisees: Option<&str>,
+        texte: Option<&str>,
+        source: Option<&str>,
+        decalage: f64,
+    ) -> Resultat<()> {
+        self.conn().execute(
+            "INSERT OR REPLACE INTO paroles (piste_id, synchronisees, texte, source, decalage)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![id, synchronisees, texte, source, decalage],
+        )?;
+        Ok(())
+    }
+
+    pub fn supprimer_paroles(&self, id: i64) -> Resultat<()> {
+        self.conn()
+            .execute("DELETE FROM paroles WHERE piste_id = ?1", [id])?;
         Ok(())
     }
 
@@ -414,6 +488,7 @@ mod tests {
             .unwrap();
         let id = base.pistes().unwrap()[0].id;
         assert!(base.basculer_favori(id).unwrap());
+        base.noter(&[id], 9).unwrap();
 
         // Une relecture du fichier ne doit pas effacer le favori.
         let mut modifiee = piste("/musique/a.flac");
@@ -422,6 +497,7 @@ mod tests {
         let p = base.piste(id).unwrap().unwrap();
         assert_eq!(p.titre, "Nouveau titre");
         assert!(p.favori);
+        assert_eq!(p.note, 5);
     }
 
     #[test]

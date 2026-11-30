@@ -5,6 +5,7 @@
   import type { Album } from "../types";
   import BoutonLecture from "./BoutonLecture.svelte";
   import Pochette from "./Pochette.svelte";
+  import Vinyle from "./Vinyle.svelte";
 
   let { album, sousTitre }: { album: Album; sousTitre?: string } = $props();
 
@@ -18,6 +19,8 @@
 
 <div
   class="carte"
+  class:actif
+  style:--teinte={album.couleur ?? "#4a4a66"}
   role="button"
   tabindex="0"
   onclick={() => aller({ type: "album", cle: album.cle })}
@@ -25,8 +28,9 @@
   oncontextmenu={(e) => ouvrirMenu(e, menuPistes(album.pistes))}
 >
   <div class="image">
-    <Pochette chemin={album.pochette} couleur={album.couleur} alt={album.titre} />
-    <div class="bouton" class:visible={actif}>
+    <div class="disque"><Vinyle pochette={album.pochette} tourne={actif} /></div>
+    <div class="couverture"><Pochette chemin={album.pochette} couleur={album.couleur} alt={album.titre} /></div>
+    <div class="surbouton" class:visible={actif}>
       <BoutonLecture enLecture={actif} taille={48} onclick={lire} />
     </div>
   </div>
@@ -51,7 +55,7 @@
     position: relative;
     margin-bottom: 12px;
   }
-  .bouton {
+  .surbouton {
     position: absolute;
     right: 8px;
     bottom: 8px;
@@ -59,8 +63,8 @@
     transform: translateY(8px);
     transition: opacity 0.2s, transform 0.2s;
   }
-  .carte:hover .bouton,
-  .bouton.visible {
+  .carte:hover .surbouton,
+  .surbouton.visible {
     opacity: 1;
     transform: none;
   }
@@ -80,5 +84,37 @@
     -webkit-line-clamp: 2;
     line-clamp: 2;
     -webkit-box-orient: vertical;
+  }
+
+  .carte {
+    border-radius: 16px;
+    border: 1px solid transparent;
+    transition: background 0.25s, transform 0.25s, box-shadow 0.25s, border-color 0.25s;
+  }
+  .carte:hover,
+  .carte:focus-visible,
+  .carte.actif {
+    background: linear-gradient(160deg, color-mix(in srgb, var(--teinte) 38%, transparent), rgb(255 255 255 / 0.04));
+    border-color: var(--bord);
+    box-shadow: 0 18px 36px color-mix(in srgb, var(--teinte) 35%, transparent);
+    transform: translateY(-5px);
+  }
+  .couverture {
+    position: relative;
+    --rayon-pochette: 10px;
+  }
+  .disque {
+    position: absolute;
+    width: 90%;
+    top: 5%;
+    right: 5%;
+    transition: transform 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .carte:hover .disque,
+  .carte.actif .disque {
+    transform: translateX(15%);
+  }
+  .surbouton {
+    z-index: 1;
   }
 </style>

@@ -18,7 +18,15 @@ class Bibliotheque {
   favoris = $derived(this.pistes.filter((p) => p.favori));
 
   async initialiser() {
-    await evenements.progression((p) => (this.progression = p));
+    // Pendant l'analyse, les titres déjà lus s'affichent au fur et à mesure.
+    let dernierAffichage = 0;
+    await evenements.progression((p) => {
+      this.progression = p;
+      if (!p.termine && Date.now() - dernierAffichage > 2000) {
+        dernierAffichage = Date.now();
+        this.recharger().catch(erreur);
+      }
+    });
     await evenements.scanTermine(async (b) => {
       this.progression = null;
       await this.recharger();
@@ -77,12 +85,22 @@ class Bibliotheque {
     }
   }
 
+  async noter(ids: number[], note: number) {
+    try {
+      await api.noter(ids, note);
+      const choisis = new Set(ids);
+      for (const p of this.pistes) if (choisis.has(p.id)) p.note = note;
+    } catch (e) {
+      erreur(e);
+    }
+  }
+
   async basculerFavori(id: number) {
     try {
       const favori = await api.basculerFavori(id);
       const p = this.pistes.find((x) => x.id === id);
       if (p) p.favori = favori;
-      notifier(favori ? "Ajouté aux titres likés" : "Retiré des titres likés");
+      notifier(favori ? "Ajouté aux titres likés" : "Retiré des titres likés", "info", 2200, "favori");
     } catch (e) {
       erreur(e);
     }

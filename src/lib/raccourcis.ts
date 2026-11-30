@@ -1,7 +1,7 @@
 // Raccourcis clavier globaux.
 import { bibliotheque } from "./bibliotheque.svelte";
 import { lecteur } from "./lecteur.svelte";
-import { aller, avancer, retour, vueCourante } from "./navigation.svelte";
+import { aller, avancer, basculerVue, retour, vueCourante } from "./navigation.svelte";
 import { ui } from "./ui.svelte";
 
 export const raccourcis: [string, string][] = [
@@ -18,6 +18,8 @@ export const raccourcis: [string, string][] = [
   ["L", "Liker le titre en cours"],
   ["Q", "Afficher la file d'attente"],
   ["F", "Affichage immersif"],
+  ["P", "Paroles"],
+  ["B", "Bande de paroles"],
   ["Ctrl + K", "Rechercher"],
   ["Alt + ←", "Page précédente"],
   ["Alt + →", "Page suivante"],
@@ -34,11 +36,13 @@ export function gererClavier(e: KeyboardEvent) {
   if (ctrl && (e.key === "k" || e.key === "f")) {
     e.preventDefault();
     aller({ type: "recherche" });
+    // Déjà sur la page : la vue ne change pas, il faut redonner le focus au champ.
+    document.querySelector<HTMLInputElement>('input[type="search"]')?.select();
     return;
   }
   if (e.altKey && e.key === "ArrowLeft") return void (e.preventDefault(), retour());
   if (e.altKey && e.key === "ArrowRight") return void (e.preventDefault(), avancer());
-  if (e.key === "Escape" && vueCourante().type === "immersif") return void retour();
+  if (e.key === "Escape" && ["immersif", "paroles"].includes(vueCourante().type)) return void retour();
   if (dansUnChamp(e) || e.altKey) return;
   // Laisse les éléments focalisables (lignes, curseurs) gérer leurs propres touches.
   const role = (e.target as HTMLElement | null)?.getAttribute?.("role");
@@ -57,7 +61,9 @@ export function gererClavier(e: KeyboardEvent) {
         r: () => lecteur.basculerRepetition(),
         l: () => lecteur.pisteId != null && bibliotheque.basculerFavori(lecteur.pisteId),
         q: () => (ui.panneauFile = !ui.panneauFile),
-        f: () => (vueCourante().type === "immersif" ? retour() : aller({ type: "immersif" })),
+        f: () => basculerVue("immersif"),
+        p: () => basculerVue("paroles"),
+        b: () => (ui.bandeParoles = !ui.bandeParoles),
       };
   const action = actions[e.key.length === 1 ? e.key.toLowerCase() : e.key];
   if (action) {

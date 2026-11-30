@@ -1,5 +1,6 @@
 <script lang="ts">
   import { bibliotheque } from "../bibliotheque.svelte";
+  import Banniere from "../composants/Banniere.svelte";
   import CarteAlbum from "../composants/CarteAlbum.svelte";
   import CarteArtiste from "../composants/CarteArtiste.svelte";
   import Grille from "../composants/Grille.svelte";
@@ -7,7 +8,7 @@
   import Egaliseur from "../composants/Egaliseur.svelte";
   import { lecteur } from "../lecteur.svelte";
   import { aller } from "../navigation.svelte";
-  import { cleAlbum, salutation } from "../outils";
+  import { cleAlbum } from "../outils";
   import type { Album } from "../types";
 
   // Albums triés par dernière écoute, puis par ajout.
@@ -42,7 +43,9 @@
 </script>
 
 <div class="accueil">
-  <h1>{salutation()}</h1>
+  {#if recents[0] ?? ajoutes[0]}
+    <Banniere album={recents[0] ?? ajoutes[0]} />
+  {/if}
 
   {#if raccourcis.length}
     <div class="raccourcis">
@@ -87,13 +90,6 @@
   .accueil {
     padding: 8px 12px 32px;
   }
-  h1 {
-    padding: 0 12px;
-    margin-bottom: 20px;
-    font-size: 32px;
-    font-weight: 800;
-    letter-spacing: -0.03em;
-  }
   .raccourcis {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
@@ -123,5 +119,15 @@
   }
   .raccourci:hover {
     background: rgb(255 255 255 / 0.16);
+  }
+
+  .raccourci {
+    border-radius: 12px;
+    border: 1px solid var(--bord);
+    box-shadow: var(--relief);
+    transition: background 0.2s, transform 0.2s;
+  }
+  .raccourci:hover {
+    transform: translateY(-3px);
   }
 </style>

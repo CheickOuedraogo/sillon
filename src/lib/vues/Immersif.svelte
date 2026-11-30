@@ -4,8 +4,10 @@
   import Curseur from "../composants/Curseur.svelte";
   import Icone from "../composants/Icone.svelte";
   import Pochette from "../composants/Pochette.svelte";
+  import Vinyle from "../composants/Vinyle.svelte";
+  import Visualiseur from "../composants/Visualiseur.svelte";
   import { lecteur } from "../lecteur.svelte";
-  import { retour } from "../navigation.svelte";
+  import { basculerVue, retour } from "../navigation.svelte";
   import { duree } from "../outils";
 
   const p = $derived(lecteur.piste);
@@ -14,7 +16,7 @@
 </script>
 
 <div class="immersif" style:--teinte={p?.couleur ?? "#2b2b3a"}>
-  {#if fond}<div class="flou" style:background-image="url('{fond}')"></div>{/if}
+  {#if fond}<img class="flou" crossorigin="anonymous" src={fond} alt="" />{/if}
   <div class="voile"></div>
 
   <button class="fermer" aria-label="Quitter l'affichage immersif" onclick={retour}><Icone nom="reduire" /></button>
@@ -22,12 +24,14 @@
   {#if p}
     <div class="contenu">
       <div class="pochette" class:joue={lecteur.enLecture}>
-        <Pochette chemin={p.pochette} couleur={p.couleur} alt={p.album} />
+        <div class="disque"><Vinyle pochette={p.pochette} tourne={lecteur.enLecture} /></div>
+        <div class="couverture"><Pochette chemin={p.pochette} couleur={p.couleur} alt={p.album} /></div>
       </div>
       <div class="infos">
         <span class="source">{lecteur.source || "En cours de lecture"}</span>
         <h1>{p.titre}</h1>
         <p>{p.artiste} — {p.album}</p>
+        <div class="onde"><Visualiseur barres={48} /></div>
         <div class="progression">
           <span>{duree(lecteur.position)}</span>
           <Curseur valeur={lecteur.position} max={lecteur.duree || 1} pas={5} libelle="Position" onchange={(v) => lecteur.chercher(v)} />
@@ -44,6 +48,7 @@
             <Icone nom={p.favori ? "coeur" : "coeurVide"} taille={24} />
           </button>
         </div>
+        <button class="puce vers-paroles" onclick={() => basculerVue("paroles")}><Icone nom="paroles" taille={16} /> Voir les paroles</button>
         {#if suivante}
           <div class="suivante">À suivre : <strong>{suivante.titre}</strong> · {suivante.artiste}</div>
         {/if}
@@ -65,9 +70,11 @@
   }
   .flou {
     position: absolute;
-    inset: -80px;
-    background-size: cover;
-    background-position: center;
+    top: -80px;
+    left: -80px;
+    width: calc(100% + 160px);
+    height: calc(100% + 160px);
+    object-fit: cover;
     filter: blur(80px) saturate(1.6);
     opacity: 0.7;
     transform: scale(1.2);
@@ -100,8 +107,28 @@
     gap: 64px;
     padding: 48px;
   }
+  .couverture {
+    position: relative;
+  }
+  .disque {
+    position: absolute;
+    width: 94%;
+    top: 3%;
+    right: 3%;
+    transition: transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .joue .disque {
+    transform: translateX(34%);
+  }
+  .onde {
+    height: 72px;
+    margin-bottom: 12px;
+  }
   .pochette {
-    width: min(44vh, 40vw);
+    position: relative;
+    margin-right: 8%;
+    flex-shrink: 0;
+    width: min(40vh, 28vw);
     --rayon-pochette: 12px;
     transform: scale(0.94);
     transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -132,7 +159,7 @@
   p {
     font-size: 18px;
     color: rgb(255 255 255 / 0.8);
-    margin-bottom: 32px;
+    margin-bottom: 16px;
   }
   .progression {
     display: flex;
@@ -168,8 +195,11 @@
     background: #fff;
     color: #111 !important;
   }
+  .vers-paroles {
+    margin-top: 24px;
+  }
   .suivante {
-    margin-top: 40px;
+    margin-top: 16px;
     padding: 12px 16px;
     border-radius: 8px;
     background: rgb(0 0 0 / 0.25);

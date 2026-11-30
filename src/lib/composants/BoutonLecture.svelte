@@ -37,4 +37,9 @@
   .bouton-lecture:active {
     transform: scale(0.97);
   }
+
+  .bouton-lecture {
+    background: linear-gradient(135deg, var(--accent-clair), var(--accent));
+    box-shadow: 0 8px 26px color-mix(in srgb, var(--accent) 55%, transparent);
+  }
 </style>

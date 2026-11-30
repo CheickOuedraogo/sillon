@@ -1,13 +1,17 @@
 /* Thème global de Sillon. */
 :root {
   --fond: #000;
-  --fond-panneau: #121216;
-  --fond-vue: #121216;
+  --fond-panneau: linear-gradient(165deg, rgb(34 34 46 / 0.72), rgb(14 14 20 / 0.78));
+  --fond-vue: linear-gradient(180deg, rgb(20 20 28 / 0.7), rgb(11 11 16 / 0.84));
+  --fond-entete: rgb(21 21 29 / 0.96);
+  --bord: rgb(255 255 255 / 0.085);
+  --ombre: 0 18px 50px rgb(0 0 0 / 0.45);
+  --relief: inset 0 1px 0 rgb(255 255 255 / 0.07), 0 12px 32px rgb(0 0 0 / 0.35);
   --texte: #f4f4f6;
   --texte-doux: #a7a7b3;
   --accent: #ff7a45;
-  --accent-clair: #ff9468;
-  --rayon: 10px;
+  --accent-clair: color-mix(in srgb, var(--accent) 72%, #fff);
+  --rayon: 18px;
 
   color-scheme: dark;
   font-family: "Inter Variable", "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -113,4 +117,53 @@ img {
   font-weight: 700;
   font-size: 14px;
   white-space: nowrap;
+}
+
+.bouton.accent {
+  background: linear-gradient(135deg, var(--accent-clair), var(--accent));
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.puce {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.1);
+  border: 1px solid var(--bord);
+  font-size: 13px;
+  font-weight: 600;
+  transition: background 0.15s, transform 0.15s;
+}
+.puce:hover {
+  background: rgb(255 255 255 / 0.18);
+  transform: translateY(-1px);
+}
+
+.rond {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 0.4);
+}
+
+/* Retour tactile commun à tous les boutons d'action. */
+.bouton:active:not(:disabled),
+.puce:active,
+.rond:active {
+  transform: scale(0.95);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { rebond } from "../animations";
   import { onMount } from "svelte";
   import { bibliotheque } from "../bibliotheque.svelte";
   import { lecteur } from "../lecteur.svelte";
@@ -7,6 +8,7 @@
   import { cleAlbum, dateCourte, duree } from "../outils";
   import type { Piste } from "../types";
   import Egaliseur from "./Egaliseur.svelte";
+  import Etoiles from "./Etoiles.svelte";
   import Icone from "./Icone.svelte";
   import Pochette from "./Pochette.svelte";
 
@@ -37,6 +39,14 @@
   let selection = $state<Set<number>>(new Set());
   let ancre = $state<number | null>(null);
   let survolDepot = $state<number | null>(null);
+
+  // La sélection repère des positions : elle n'a plus de sens si la liste change.
+  const ordre = $derived(pistes.map((p) => p.id).join());
+  $effect(() => {
+    ordre;
+    selection = new Set();
+    ancre = null;
+  });
 
   const visibles = $derived(pistes.slice(debut, fin).map((p, i) => ({ p, i: debut + i })));
 
@@ -134,6 +144,7 @@
     <span>Titre</span>
     {#if album}<span class="col-album">Album</span>{/if}
     {#if ajoute}<span class="col-ajoute">Ajouté le</span>{/if}
+    <span class="col-note">Note</span>
     <span class="col-duree"><Icone nom="horloge" taille={16} /></span>
   </div>
 
@@ -190,8 +201,16 @@
           </span>
         {/if}
         {#if ajoute}<span class="col-ajoute">{dateCourte(p.ajouteLe)}</span>{/if}
+        <span class="col-note">
+          <Etoiles
+            note={p.note}
+            taille={14}
+            libelle="Note de {p.titre}"
+            onchange={(n) => bibliotheque.noter(selection.has(i) ? [...selection].map((k) => pistes[k].id) : [p.id], n)}
+          />
+        </span>
         <span class="col-duree">
-          <button
+          <button use:rebond
             class="coeur"
             class:actif={p.favori}
             aria-label={p.favori ? "Retirer des titres likés" : "Ajouter aux titres likés"}
@@ -211,14 +230,14 @@
 
 <style>
   .liste {
-    --colonnes: 48px minmax(200px, 4fr) minmax(120px, 3fr) 128px;
+    --colonnes: 48px minmax(180px, 4fr) minmax(100px, 3fr) 90px 128px;
     padding: 0 8px;
   }
   .liste.sans-album {
-    --colonnes: 48px minmax(200px, 1fr) 128px;
+    --colonnes: 48px minmax(180px, 1fr) 90px 128px;
   }
   .liste.avec-ajoute {
-    --colonnes: 48px minmax(200px, 4fr) minmax(120px, 3fr) 120px 128px;
+    --colonnes: 48px minmax(180px, 4fr) minmax(100px, 3fr) 100px 90px 128px;
   }
   .ligne {
     display: grid;
@@ -239,7 +258,7 @@
     margin-bottom: 8px;
     border-bottom: 1px solid rgb(255 255 255 / 0.1);
     border-radius: 0;
-    background: var(--fond-vue);
+    background: var(--fond-entete);
     font-size: 12px;
     letter-spacing: 0.08em;
     text-transform: uppercase;
@@ -362,7 +381,7 @@
   @media (max-width: 1000px) {
     .liste,
     .liste.avec-ajoute {
-      --colonnes: 48px minmax(200px, 1fr) 128px;
+      --colonnes: 48px minmax(160px, 1fr) 90px 128px;
     }
     .col-album,
     .col-ajoute {

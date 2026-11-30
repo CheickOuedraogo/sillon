@@ -12,7 +12,7 @@
 <div class="carte" role="button" tabindex="0" onclick={ouvrir} onkeydown={(e) => e.key === "Enter" && ouvrir()}>
   <div class="image">
     <Pochette chemin={artiste.pochette} couleur={artiste.couleur} rond alt={artiste.nom} />
-    <div class="bouton">
+    <div class="surbouton">
       <BoutonLecture taille={48} onclick={() => lecteur.lireListe(artiste.pistes, 0, `Artiste · ${artiste.nom}`)} />
     </div>
   </div>
@@ -37,7 +37,7 @@
     position: relative;
     margin-bottom: 12px;
   }
-  .bouton {
+  .surbouton {
     position: absolute;
     right: 4px;
     bottom: 4px;
@@ -45,7 +45,7 @@
     transform: translateY(8px);
     transition: opacity 0.2s, transform 0.2s;
   }
-  .carte:hover .bouton {
+  .carte:hover .surbouton {
     opacity: 1;
     transform: none;
   }
@@ -59,5 +59,19 @@
     margin-top: 4px;
     color: var(--texte-doux);
     font-size: 14px;
+  }
+
+  .carte {
+    border-radius: 16px;
+    transition: background 0.25s, transform 0.25s;
+  }
+  .carte:hover {
+    transform: translateY(-5px);
+  }
+  .image :global(.pochette) {
+    transition: box-shadow 0.3s;
+  }
+  .carte:hover .image :global(.pochette) {
+    box-shadow: 0 0 0 3px var(--accent), 0 18px 36px rgb(0 0 0 / 0.5);
   }
 </style>

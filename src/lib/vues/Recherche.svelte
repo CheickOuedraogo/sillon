@@ -8,16 +8,16 @@
   import BoutonLecture from "../composants/BoutonLecture.svelte";
   import { lecteur } from "../lecteur.svelte";
   import { aller, nav } from "../navigation.svelte";
-  import { comparer, correspond, motsRecherche, normaliser } from "../outils";
+  import { comparer, contient, correspond, motsRecherche, normaliser } from "../outils";
 
   let genre = $state<string | null>(null);
   const mots = $derived(motsRecherche(nav.recherche));
   const titres = $derived(mots.length ? bibliotheque.pistes.filter((p) => correspond(p, mots)) : []);
   const albums = $derived(
-    mots.length ? bibliotheque.albums.filter((a) => mots.every((m) => normaliser(`${a.titre} ${a.artiste}`).includes(m))) : [],
+    mots.length ? bibliotheque.albums.filter((a) => contient(`${a.titre} ${a.artiste}`, mots)) : [],
   );
   const artistes = $derived(
-    mots.length ? bibliotheque.artistes.filter((a) => mots.every((m) => normaliser(a.nom).includes(m))) : [],
+    mots.length ? bibliotheque.artistes.filter((a) => contient(a.nom, mots)) : [],
   );
   const meilleur = $derived(artistes[0] ? { type: "artiste" as const, a: artistes[0] } : albums[0] ? { type: "album" as const, a: albums[0] } : null);
 

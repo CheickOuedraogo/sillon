@@ -5,7 +5,7 @@
   import { comparer, dureeLongue, pluriel } from "../outils";
   import type { Piste } from "../types";
 
-  type Tri = "album" | "titre" | "artiste" | "ajout" | "duree" | "ecoutes";
+  type Tri = "album" | "titre" | "artiste" | "ajout" | "duree" | "ecoutes" | "note";
   let tri = $state<Tri>("album");
 
   const tris: Record<Tri, [string, (a: Piste, b: Piste) => number]> = {
@@ -15,6 +15,7 @@
     ajout: ["Date d'ajout", (a, b) => b.ajouteLe - a.ajouteLe],
     duree: ["Durée", (a, b) => b.duree - a.duree],
     ecoutes: ["Les plus écoutés", (a, b) => b.lectures - a.lectures],
+    note: ["Les mieux notés", (a, b) => b.note - a.note],
   };
 
   const pistes = $derived(tri === "album" ? bibliotheque.pistes : [...bibliotheque.pistes].sort(tris[tri][1]));

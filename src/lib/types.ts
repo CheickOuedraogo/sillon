@@ -16,6 +16,7 @@ export interface Piste {
   favori: boolean;
   lectures: number;
   derniereLecture: number | null;
+  note: number;
 }
 
 export interface Album {
@@ -78,4 +79,27 @@ export type Vue =
   | { type: "playlist"; id: number }
   | { type: "favoris" }
   | { type: "reglages" }
-  | { type: "immersif" };
+  | { type: "immersif" }
+  | { type: "paroles" };
+
+export interface Paroles {
+  synchronisees: string | null;
+  texte: string | null;
+  origine: "enregistrees" | "fichier-lrc" | "integrees";
+  source: string | null;
+  decalage: number;
+}
+
+export interface Candidat {
+  source: string;
+  titre: string;
+  artiste: string;
+  album: string | null;
+  duree: number | null;
+  instrumental: boolean;
+  synchronisees: string | null;
+  texte: string | null;
+  score: number;
+  ecart: number | null;
+  derniereLigne: number | null;
+}
