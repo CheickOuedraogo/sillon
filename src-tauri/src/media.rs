@@ -30,7 +30,7 @@ pub fn initialiser(app: &AppHandle) {
         .get_webview_window("principale")
         .and_then(|f| f.hwnd().ok())
     {
-        Some(h) => Some(h.0 as *mut std::ffi::c_void),
+        Some(h) => Some(h.0),
         None => return,
     };
 
