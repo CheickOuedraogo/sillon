@@ -41,7 +41,7 @@
       "nsis",
       "msi"
     ],
-    "category": "Audio",
+    "category": "Music",
     "shortDescription": "Lecteur de musique local",
     "longDescription": "Sillon lit votre musique locale avec une interface moderne : bibliothèque, albums, artistes, playlists, favoris et file d'attente.",
     "icon": [
