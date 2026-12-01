@@ -1,0 +1,5 @@
+# Fichiers produits par makepkg
+*
+!.gitignore
+!PKGBUILD
+!.SRCINFO

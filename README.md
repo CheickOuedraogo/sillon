@@ -93,7 +93,15 @@ Les paquets sont publiés dans les [Releases](https://github.com/CheickOuedraogo
 | Toutes distributions | `.AppImage` |
 | Windows 10 / 11 | installeur `.exe` (NSIS) ou `.msi` |
 
-Sous Arch Linux, on peut compiler depuis les sources (voir ci-dessous).
+Sous Arch Linux, la recette `sillon-bin` du dépôt construit et installe le
+paquet à partir de la release (elle n'est pas encore sur l'AUR) :
+
+```sh
+sudo pacman -S --needed base-devel git
+git clone https://github.com/CheickOuedraogo/sillon.git
+cd sillon/paquets/aur
+makepkg -si
+```
 
 Les installeurs ne sont pas signés : sous Windows, SmartScreen peut afficher un
 avertissement (« Informations complémentaires » → « Exécuter quand même »).

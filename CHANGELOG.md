@@ -7,6 +7,10 @@ projet respecte le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+### Ajouté
+
+- Recette `sillon-bin` pour Arch Linux (`paquets/aur/`).
+
 ## [0.2.0] - 2026-11-30
 
 ### Ajouté

@@ -1,0 +1,23 @@
+# Maintainer: Ouedraogo Bonaventure Cheick Hamed
+pkgname=sillon-bin
+pkgver=0.2.0
+pkgrel=1
+pkgdesc="Lecteur de musique local"
+arch=('x86_64')
+url="https://github.com/CheickOuedraogo/sillon"
+license=('MIT')
+depends=('alsa-lib' 'cairo' 'dbus' 'gcc-libs' 'gdk-pixbuf2' 'glib2' 'glibc' 'gtk3' 'hicolor-icon-theme' 'libsoup3' 'webkit2gtk-4.1')
+optdepends=('ffmpeg: lecture du son des vidéos et formats supplémentaires')
+provides=('sillon')
+conflicts=('sillon')
+options=('!strip' '!debug')
+source=("$pkgname-$pkgver.deb::$url/releases/download/v$pkgver/Sillon_${pkgver}_amd64.deb"
+        "LICENSE-$pkgver::https://raw.githubusercontent.com/CheickOuedraogo/sillon/v$pkgver/LICENSE")
+noextract=("$pkgname-$pkgver.deb")
+sha256sums=('43bf5a7380cbbc0e67333f516b430b7655c519acb8c2615b04e8f5499edacbaa'
+            '810c14b66312f03849de5f20dba504df6d1f8b1a2004417e86b867b1b9e99bd8')
+
+package() {
+  bsdtar -xOf "$pkgname-$pkgver.deb" data.tar.gz | bsdtar -xzf - -C "$pkgdir"
+  install -Dm644 "LICENSE-$pkgver" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
