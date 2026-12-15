@@ -2,13 +2,17 @@
 
 mod commandes;
 mod db;
+mod egaliseur;
 mod erreur;
+mod etiquettes;
 mod ffmpeg;
 mod lecteur;
+mod m3u;
 mod media;
 mod paroles;
 mod scanner;
 mod spectre;
+mod volume;
 
 use commandes::Application;
 use std::sync::atomic::AtomicBool;
@@ -43,16 +47,23 @@ pub fn run() {
             commandes::scanner_bibliotheque,
             commandes::basculer_favori,
             commandes::noter,
+            commandes::compter_lecture,
+            commandes::lister_ecoutes,
+            commandes::modifier_etiquettes,
+            commandes::afficher_dans_dossier,
             commandes::lister_playlists,
             commandes::creer_playlist,
             commandes::renommer_playlist,
             commandes::supprimer_playlist,
             commandes::definir_pistes_playlist,
+            commandes::exporter_playlist,
+            commandes::importer_playlist,
             commandes::lire,
             commandes::pause,
             commandes::reprendre,
             commandes::chercher,
             commandes::regler_volume,
+            commandes::regler_son,
             commandes::arreter,
             commandes::etat_lecteur,
             commandes::ffmpeg_disponible,

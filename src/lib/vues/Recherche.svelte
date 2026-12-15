@@ -8,9 +8,8 @@
   import BoutonLecture from "../composants/BoutonLecture.svelte";
   import { lecteur } from "../lecteur.svelte";
   import { aller, nav } from "../navigation.svelte";
-  import { comparer, contient, correspond, motsRecherche, normaliser } from "../outils";
+  import { comparer, contient, correspond, genresDe, motsRecherche, normaliser } from "../outils";
 
-  let genre = $state<string | null>(null);
   const mots = $derived(motsRecherche(nav.recherche));
   const titres = $derived(mots.length ? bibliotheque.pistes.filter((p) => correspond(p, mots)) : []);
   const albums = $derived(
@@ -24,8 +23,7 @@
   const genres = $derived.by(() => {
     const compte = new Map<string, { nom: string; n: number; couleur: string | null; pochette: string | null }>();
     for (const p of bibliotheque.pistes) {
-      if (!p.genre) continue;
-      for (const g of p.genre.split(/[;,/]/).map((s) => s.trim()).filter(Boolean)) {
+      for (const g of genresDe(p)) {
         const cle = normaliser(g);
         const e = compte.get(cle) ?? { nom: g, n: 0, couleur: null, pochette: null };
         e.n++;
@@ -36,34 +34,22 @@
     }
     return [...compte.values()].sort((a, b) => b.n - a.n || comparer(a.nom, b.nom));
   });
-  const pistesGenre = $derived(
-    genre ? bibliotheque.pistes.filter((p) => p.genre && normaliser(p.genre).includes(normaliser(genre!))) : [],
-  );
 </script>
 
 <div class="recherche">
   {#if !mots.length}
-    {#if genre}
-      <div class="titre-genre">
-        <button class="retour" onclick={() => (genre = null)}>← Tous les genres</button>
-        <h1>{genre}</h1>
-        <BoutonLecture onclick={() => lecteur.lireListe(pistesGenre, 0, `Genre · ${genre}`)} />
+    <h2>Parcourir par genre</h2>
+    {#if genres.length}
+      <div class="genres">
+        {#each genres as g (g.nom)}
+          <button class="genre" style:--teinte={g.couleur ?? "#5d4bd8"} onclick={() => aller({ type: "genre", nom: g.nom })}>
+            <span>{g.nom}</span>
+            <div class="vignette"><Pochette chemin={g.pochette} couleur={g.couleur} taille="96px" /></div>
+          </button>
+        {/each}
       </div>
-      <ListePistes pistes={pistesGenre} source="Genre · {genre}" />
     {:else}
-      <h2>Parcourir par genre</h2>
-      {#if genres.length}
-        <div class="genres">
-          {#each genres as g (g.nom)}
-            <button class="genre" style:--teinte={g.couleur ?? "#5d4bd8"} onclick={() => (genre = g.nom)}>
-              <span>{g.nom}</span>
-              <div class="vignette"><Pochette chemin={g.pochette} couleur={g.couleur} taille="96px" /></div>
-            </button>
-          {/each}
-        </div>
-      {:else}
-        <p class="vide">Aucun genre dans les métadonnées de ta musique.</p>
-      {/if}
+      <p class="vide">Aucun genre dans les métadonnées de ta musique.</p>
     {/if}
   {:else if !titres.length && !albums.length && !artistes.length}
     <div class="aucun">
@@ -222,25 +208,6 @@
   }
   .titres :global(.entete) {
     display: none;
-  }
-  .titre-genre {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 16px;
-    padding: 0 12px 24px;
-  }
-  .titre-genre h1 {
-    font-size: 64px;
-    font-weight: 900;
-    letter-spacing: -0.04em;
-  }
-  .retour {
-    color: var(--texte-doux);
-    font-size: 14px;
-  }
-  .retour:hover {
-    color: var(--texte);
   }
   @media (max-width: 1100px) {
     .haut {

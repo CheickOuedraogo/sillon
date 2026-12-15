@@ -1,10 +1,15 @@
 // État de la bibliothèque : pistes, albums, artistes, playlists et dossiers.
 import { api, evenements } from "./api";
-import { erreur, notifier } from "./notifications.svelte";
+import { erreur, notifier, notifierAnnulable } from "./notifications.svelte";
 import { pluriel, regrouperAlbums, regrouperArtistes } from "./outils";
-import type { Album, Artiste, Piste, Playlist, Progression } from "./types";
+import type { Album, Artiste, Modifications, Piste, Playlist, Progression } from "./types";
+
+/** Délai minimal entre deux analyses déclenchées par le retour sur la fenêtre. */
+const INTERVALLE_ANALYSE = 2 * 60_000;
 
 class Bibliotheque {
+  #derniereAnalyse = 0;
+
   pistes = $state<Piste[]>([]);
   playlists = $state<Playlist[]>([]);
   dossiers = $state<string[]>([]);
@@ -29,9 +34,18 @@ class Bibliotheque {
     });
     await evenements.scanTermine(async (b) => {
       this.progression = null;
-      await this.recharger();
-      const changements = b.ajoutees + b.misesAJour + b.supprimees;
-      if (changements > 0) {
+      this.#derniereAnalyse = Date.now();
+      if (b.indisponibles) {
+        notifier(
+          `${pluriel(b.indisponibles, "dossier introuvable ou vide", "dossiers introuvables ou vides")} : ses titres sont conservés`,
+          "erreur",
+          6000,
+          "indisponibles",
+        );
+      }
+      // Sans changement, inutile de tout recalculer.
+      if (b.ajoutees + b.misesAJour + b.supprimees > 0) {
+        await this.recharger();
         notifier(
           `Bibliothèque à jour : ${pluriel(b.ajoutees, "ajout")}, ${pluriel(b.supprimees, "suppression")}` +
             (b.erreurs ? `, ${pluriel(b.erreurs, "fichier illisible", "fichiers illisibles")}` : ""),
@@ -45,6 +59,11 @@ class Bibliotheque {
     await this.recharger();
     this.chargee = true;
     if (this.dossiers.length) this.scanner();
+    // Les fichiers ajoutés entre-temps apparaissent au retour sur la fenêtre.
+    window.addEventListener("focus", () => {
+      const recente = Date.now() - this.#derniereAnalyse < INTERVALLE_ANALYSE;
+      if (this.dossiers.length && !this.progression && !recente) this.scanner();
+    });
   }
 
   async recharger() {
@@ -106,12 +125,40 @@ class Bibliotheque {
     }
   }
 
-  /** Incrémente localement le compteur d'écoutes (le backend le fait déjà). */
-  compterLecture(id: number) {
+  async compterLecture(id: number) {
+    try {
+      await api.compterLecture(id);
+    } catch (e) {
+      return erreur(e);
+    }
     const p = this.pistes.find((x) => x.id === id);
     if (p) {
       p.lectures++;
       p.derniereLecture = Math.floor(Date.now() / 1000);
+    }
+  }
+
+  /** Écrit les métadonnées dans les fichiers ; renvoie le nombre de réussites. */
+  async modifier(ids: number[], modifications: Modifications): Promise<number> {
+    const relues = new Map<number, Piste>();
+    let echec: unknown = null;
+    for (const id of ids) {
+      try {
+        relues.set(id, await api.modifierEtiquettes(id, modifications));
+      } catch (e) {
+        echec = e;
+      }
+    }
+    if (relues.size) this.pistes = this.pistes.map((p) => relues.get(p.id) ?? p);
+    if (echec) erreur(ids.length > 1 ? `${pluriel(ids.length - relues.size, "fichier")} non modifiés : ${echec}` : echec);
+    return relues.size;
+  }
+
+  async afficherDansDossier(id: number) {
+    try {
+      await api.afficherDansDossier(id);
+    } catch (e) {
+      erreur(e);
     }
   }
 
@@ -175,10 +222,15 @@ class Bibliotheque {
     notifier(`Ajouté à « ${pl.nom} »`);
   }
 
-  async retirerDePlaylist(id: number, position: number) {
+  async retirerDePlaylist(id: number, positions: number[]) {
     const pl = this.playlists.find((p) => p.id === id);
-    if (!pl) return;
-    await this.definirPistes(id, pl.pistes.filter((_, i) => i !== position));
+    if (!pl || !positions.length) return;
+    const avant = [...pl.pistes];
+    const retirees = new Set(positions);
+    await this.definirPistes(id, avant.filter((_, i) => !retirees.has(i)));
+    notifierAnnulable(`${pluriel(retirees.size, "titre retiré", "titres retirés")} de « ${pl.nom} »`, () =>
+      this.definirPistes(id, avant),
+    );
   }
 }
 

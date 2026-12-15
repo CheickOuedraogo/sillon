@@ -64,7 +64,39 @@ export interface Bilan {
   misesAJour: number;
   supprimees: number;
   erreurs: number;
+  indisponibles: number;
 }
+
+export interface Ecoute {
+  pisteId: number;
+  date: number;
+}
+
+/** Champs absents : inchangés. Texte vide ou zéro : effacé. */
+export interface Modifications {
+  titre?: string;
+  artiste?: string;
+  album?: string;
+  artisteAlbum?: string;
+  genre?: string;
+  annee?: number;
+  numero?: number;
+  disque?: number;
+}
+
+export interface ReglagesSon {
+  egaliseur: number[] | null;
+  fondu: number;
+  normaliser: boolean;
+}
+
+export type CleTri = "titre" | "artiste" | "album" | "ajout" | "note" | "duree" | "ecoutes";
+export interface Tri {
+  cle: CleTri;
+  inverse: boolean;
+}
+
+export type IdMix = "adores" | "boucle" | "nouveautes" | "oublies" | "decouverte";
 
 export type Repetition = "non" | "tout" | "une";
 
@@ -78,6 +110,9 @@ export type Vue =
   | { type: "artiste"; nom: string }
   | { type: "playlist"; id: number }
   | { type: "favoris" }
+  | { type: "genre"; nom: string }
+  | { type: "mix"; id: IdMix }
+  | { type: "ecoutes" }
   | { type: "reglages" }
   | { type: "immersif" }
   | { type: "paroles" };

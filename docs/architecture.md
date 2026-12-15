@@ -41,7 +41,8 @@ Base SQLite unique (`bibliotheque.db`), en mode WAL. Le schéma est versionné
 par `PRAGMA user_version` : pour faire évoluer la base, **ajouter** une entrée
 au tableau `MIGRATIONS` (ne jamais modifier une migration existante).
 
-Tables : `dossiers`, `pistes`, `playlists`, `playlist_pistes`.
+Tables : `dossiers`, `pistes`, `playlists`, `playlist_pistes`, `paroles`,
+`ecoutes` (une ligne par écoute, pour les statistiques et l'historique).
 Les favoris et compteurs d'écoutes sont des colonnes de `pistes` et survivent
 aux réanalyses (l'upsert ne les écrase pas).
 
@@ -49,7 +50,9 @@ aux réanalyses (l'upsert ne les écrase pas).
 
 1. Parcourt les dossiers enregistrés (`walkdir`) et compare la date de
    modification de chaque fichier à celle connue en base.
-2. Supprime les pistes dont le fichier a disparu.
+2. Supprime les pistes dont le fichier a disparu, sauf si plus aucun fichier du
+   dossier n'est visible : c'est le signe d'un disque débranché, et supprimer
+   ferait perdre notes, likes et playlists.
 3. Lit les métadonnées des fichiers nouveaux ou modifiés (`lofty`), par lots
    de 200 dans une transaction.
 4. Extrait une pochette par album (image intégrée, sinon `cover.jpg`,
@@ -66,6 +69,27 @@ Un thread `sillon-audio` possède la sortie audio (`rodio`, décodage
 ouverte qu'à la première lecture : l'application démarre même sans carte son.
 
 Le volume suit une courbe quadratique, plus proche de la perception humaine.
+
+Chaque piste chargée a son propre `Player`. Avec le **fondu enchaîné**,
+`lecteur:fin` est émis quelques secondes avant la fin réelle : l'interface charge
+la piste suivante comme d'habitude, et le moteur fait descendre l'ancienne pendant
+que la nouvelle monte.
+
+### `egaliseur.rs` et `volume.rs` — traitement du son
+
+La source traverse une cascade de 10 filtres en cloche, dont les réglages peuvent
+changer pendant la lecture. Le niveau général est abaissé du gain le plus fort
+pour ne pas saturer.
+
+Le volume homogène vise -14 LUFS. Le gain vient des métadonnées ReplayGain, sinon
+d'une mesure sur 8 extraits de 2 s (filtre K de la norme BS.1770), gardée en
+mémoire jusqu'à la fermeture.
+
+### `etiquettes.rs` et `m3u.rs`
+
+Écriture des métadonnées (sur une copie, qui remplace l'original en cas de succès)
+et conversion des playlists M3U. À l'import, un morceau introuvable par son chemin
+est cherché par son nom de fichier, s'il est unique.
 
 ### `media.rs` — intégration système
 
@@ -93,8 +117,7 @@ Score de correspondance (0 à 100) : 50 % proximité de durée (pleine jusqu'à 
 d'écart, nulle à 20 s), 25 % titre, 15 % artiste, 10 % synchronisation. Il est
 divisé par deux si les paroles continuent après la fin du morceau.
 
-L'intégration écrit sur une copie du fichier, qui ne remplace l'original qu'en
-cas de succès.
+L'intégration passe par `etiquettes.rs`.
 
 ### `spectre.rs` — visualiseur
 
@@ -108,6 +131,7 @@ bandes sont calculées (Goertzel) et émises par `lecteur:spectre`.
 | `lib/api.ts` | Enveloppes typées de toutes les commandes et évènements. |
 | `lib/bibliotheque.svelte.ts` | Pistes, albums et artistes dérivés, playlists, dossiers. |
 | `lib/lecteur.svelte.ts` | File d'attente, transport, aléatoire, répétition, minuterie, session. |
+| `lib/reglages.svelte.ts` | Son, enchaînement et couleur ; transmis au moteur à chaque changement. |
 | `lib/navigation.svelte.ts` | Vue courante et historique précédent / suivant. |
 | `lib/outils.ts` | Fonctions pures (formatage, regroupement, recherche, mélange), testées. |
 | `lib/composants/` | Briques visuelles réutilisables. |
@@ -128,16 +152,18 @@ dossier de cache des pochettes (`tauri.conf.json` → `assetProtocol.scope`).
 | `lister_pistes`, `lister_dossiers`, `lister_playlists` | Lecture de la bibliothèque. |
 | `ajouter_dossier`, `retirer_dossier`, `scanner_bibliotheque` | Gestion des sources. |
 | `basculer_favori`, `noter` | Like et note sur 5. |
-| `creer_playlist`, `renommer_playlist`, `supprimer_playlist`, `definir_pistes_playlist` | Playlists. |
+| `compter_lecture`, `lister_ecoutes` | Historique ; l'interface décide quand un titre compte comme écouté. |
+| `modifier_etiquettes`, `afficher_dans_dossier` | Métadonnées et accès au fichier. |
+| `creer_playlist`, `renommer_playlist`, `supprimer_playlist`, `definir_pistes_playlist`, `exporter_playlist`, `importer_playlist` | Playlists. |
 | `paroles_locales`, `chercher_paroles`, `enregistrer_paroles`, `supprimer_paroles`, `decaler_paroles`, `exporter_paroles`, `integrer_paroles` | Paroles. |
-| `lire`, `pause`, `reprendre`, `chercher`, `regler_volume`, `arreter`, `etat_lecteur` | Lecture. |
+| `lire`, `pause`, `reprendre`, `chercher`, `regler_volume`, `regler_son`, `arreter`, `etat_lecteur` | Lecture. |
 
 | Évènement | Contenu |
 | --- | --- |
 | `lecteur:etat` | `{ pisteId, position, duree, enLecture }` |
-| `lecteur:fin` | id de la piste terminée |
+| `lecteur:fin` | id de la piste terminée, ou sur le point de l'être avec le fondu |
 | `lecteur:erreur` | message |
 | `lecteur:spectre` | 48 niveaux entre 0 et 1 |
 | `media:commande` | `lecture`, `pause`, `basculer`, `suivant`, `precedent`, `arret`, `position:<s>` |
 | `bibliotheque:progression` | `{ traites, total, termine }` |
-| `bibliotheque:terminee` | bilan `{ ajoutees, misesAJour, supprimees, erreurs }` |
+| `bibliotheque:terminee` | bilan `{ ajoutees, misesAJour, supprimees, erreurs, indisponibles }` |

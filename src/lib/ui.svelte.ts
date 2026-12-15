@@ -11,6 +11,9 @@ function lire(): { panneauFile: boolean; bandeParoles: boolean } {
 
 export const ui = $state(lire());
 
+/** Fenêtres ouvertes, jamais restaurées au lancement. */
+export const dialogues = $state({ son: false, aide: false });
+
 $effect.root(() => {
   $effect(() => {
     localStorage.setItem(CLE, JSON.stringify({ panneauFile: ui.panneauFile, bandeParoles: ui.bandeParoles }));

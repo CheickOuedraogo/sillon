@@ -20,7 +20,7 @@ Un lecteur de musique local, rapide et élégant, pour Linux et Windows.
 Sillon lit les fichiers audio de ton ordinateur avec une interface moderne et
 inspirée des grands services de streaming, sans compte ni publicité. La lecture
 fonctionne entièrement hors ligne. Tes fichiers ne sont modifiés que lorsque tu
-télécharges ou intègres des paroles.
+intègres des paroles ou modifies leurs informations.
 
 ## Aperçu
 
@@ -29,6 +29,8 @@ télécharges ou intègres des paroles.
 | ![Liste des titres](docs/captures/titres.png) | ![Paroles](docs/captures/paroles.png) |
 | **Affichage immersif** | **Playlist aléatoire** |
 | ![Affichage immersif](docs/captures/immersif.png) | ![Générateur de playlist](docs/captures/playlist.png) |
+| **Mes écoutes** | **Égaliseur et réglages du son** |
+| ![Statistiques d'écoute](docs/captures/ecoutes.png) | ![Égaliseur](docs/captures/son.png) |
 
 *Captures réalisées avec une bibliothèque de démonstration fictive.*
 
@@ -41,11 +43,21 @@ télécharges ou intègres des paroles.
   artistes (discographie, titres populaires, apparitions), genres.
 - **Recherche instantanée**, insensible aux accents et à la casse.
 - **Playlists** : création, renommage, réordonnancement par glisser-déposer,
-  ajout par clic droit ou en glissant un titre sur la playlist.
-- **Titres likés** et compteur d'écoutes.
+  ajout par clic droit ou en glissant un titre sur la playlist, import et export M3U.
+- **Listes pratiques** : filtre instantané, tri par colonne, sélection multiple
+  et navigation au clavier.
+- **Titres likés** et mix automatiques : préférés, en boucle, nouveautés, oubliés.
+- **Mes écoutes** : temps d'écoute, artistes, albums et titres favoris par période,
+  et historique complet. Tout reste sur ta machine.
+- **Modification des informations** (titre, artiste, album, genre, année…) d'un
+  ou plusieurs morceaux à la fois.
 - **Notes sur 5 étoiles** et lecture aléatoire entre une note minimale et maximale.
 - **Playlist aléatoire** générée en un clic, enregistrée et lue aussitôt.
-- **File d'attente** : lire ensuite, ajouter à la file, réordonner, retirer.
+- **Égaliseur** à 10 bandes avec présélections, **fondu enchaîné** et **volume
+  homogène** d'un titre à l'autre.
+- **Radio d'un titre** et **lecture continue** : enchaînent des morceaux proches.
+- **File d'attente** : lire ensuite, ajouter à la file, réordonner, retirer,
+  enregistrer comme playlist.
 - **Lecture aléatoire** et **répétition** (tout / un titre).
 - **Minuterie de sommeil** (15 min à 1 h, ou à la fin du titre).
 - **Affichage immersif** plein écran : pochette, disque vinyle qui tourne et spectre.
@@ -129,8 +141,15 @@ avertissement (« Informations complémentaires » → « Exécuter quand même 
 | `F` | Affichage immersif |
 | `P` | Paroles |
 | `B` | Bande de paroles |
+| `E` | Égaliseur et son |
 | `Ctrl` + `K` | Rechercher |
+| `Ctrl` + `F` | Filtrer la liste affichée |
 | `Alt` + `←` / `→` | Page précédente / suivante |
+| `?` | Aide des raccourcis |
+
+Dans une liste de titres : `↑` / `↓` pour se déplacer, `Maj` pour étendre la
+sélection, `Ctrl` + `A` pour tout sélectionner, `Entrée` pour lire et `Suppr`
+pour retirer de la playlist.
 
 ## Compiler depuis les sources
 
@@ -188,8 +207,8 @@ leurs auteurs : elles sont destinées à un usage personnel.
 
 ## Où sont mes données ?
 
-Sillon ne touche à ta musique que sur demande : export `.lrc`, et intégration des
-paroles que tu télécharges. Il conserve :
+Sillon ne touche à ta musique que sur demande : export `.lrc`, intégration des
+paroles que tu télécharges et modification des informations. Il conserve :
 
 | Donnée | Linux | Windows |
 | --- | --- | --- |

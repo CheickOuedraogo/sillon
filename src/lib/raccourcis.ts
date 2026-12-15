@@ -2,7 +2,7 @@
 import { bibliotheque } from "./bibliotheque.svelte";
 import { lecteur } from "./lecteur.svelte";
 import { aller, avancer, basculerVue, retour, vueCourante } from "./navigation.svelte";
-import { ui } from "./ui.svelte";
+import { dialogues, ui } from "./ui.svelte";
 
 export const raccourcis: [string, string][] = [
   ["Espace", "Lecture / pause"],
@@ -20,9 +20,21 @@ export const raccourcis: [string, string][] = [
   ["F", "Affichage immersif"],
   ["P", "Paroles"],
   ["B", "Bande de paroles"],
+  ["E", "Égaliseur et son"],
   ["Ctrl + K", "Rechercher"],
+  ["Ctrl + F", "Filtrer la liste affichée"],
   ["Alt + ←", "Page précédente"],
   ["Alt + →", "Page suivante"],
+  ["?", "Afficher cette aide"],
+];
+
+/** Valables lorsqu'un titre d'une liste est sélectionné. */
+export const raccourcisListe: [string, string][] = [
+  ["Entrée", "Lire le titre"],
+  ["↑ / ↓", "Titre précédent / suivant"],
+  ["Maj + ↑ / ↓", "Étendre la sélection"],
+  ["Ctrl + A", "Tout sélectionner"],
+  ["Suppr", "Retirer de la playlist"],
 ];
 
 function dansUnChamp(e: KeyboardEvent) {
@@ -33,6 +45,13 @@ function dansUnChamp(e: KeyboardEvent) {
 export function gererClavier(e: KeyboardEvent) {
   const ctrl = e.ctrlKey || e.metaKey;
 
+  if (ctrl && e.key === "f") {
+    const filtre = document.querySelector<HTMLInputElement>("input[data-filtre]");
+    if (filtre) {
+      e.preventDefault();
+      return filtre.select();
+    }
+  }
   if (ctrl && (e.key === "k" || e.key === "f")) {
     e.preventDefault();
     aller({ type: "recherche" });
@@ -63,6 +82,8 @@ export function gererClavier(e: KeyboardEvent) {
         q: () => (ui.panneauFile = !ui.panneauFile),
         f: () => basculerVue("immersif"),
         p: () => basculerVue("paroles"),
+        e: () => (dialogues.son = !dialogues.son),
+        "?": () => (dialogues.aide = !dialogues.aide),
         b: () => (ui.bandeParoles = !ui.bandeParoles),
       };
   const action = actions[e.key.length === 1 ? e.key.toLowerCase() : e.key];

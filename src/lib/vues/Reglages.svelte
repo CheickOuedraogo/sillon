@@ -5,7 +5,10 @@
   import { choisirDossier } from "../dossiers";
   import { dureeLongue, pluriel } from "../outils";
   import { confirmer } from "../paroles.svelte";
-  import { raccourcis } from "../raccourcis";
+  import ListeRaccourcis from "../composants/ListeRaccourcis.svelte";
+  import ReglagesSon from "../composants/ReglagesSon.svelte";
+  import { raccourcis, raccourcisListe } from "../raccourcis";
+  import { ACCENTS, reglages } from "../reglages.svelte";
 
   const total = $derived(bibliotheque.pistes.reduce((s, p) => s + p.duree, 0));
 </script>
@@ -15,12 +18,12 @@
 
   <section>
     <h2>Dossiers de musique</h2>
-    <p class="aide">Sillon surveille ces dossiers et leurs sous-dossiers. Les fichiers ne sont modifiés que si tu intègres des paroles.</p>
+    <p class="aide">Les nouveaux fichiers sont ajoutés au lancement et quand tu reviens sur la fenêtre. Tes fichiers ne sont modifiés que si tu intègres des paroles ou changes leurs informations.</p>
     {#each bibliotheque.dossiers as d (d)}
       <div class="dossier">
         <Icone nom="dossier" />
         <span>{d}</span>
-        <button class="retirer" onclick={() => confirmer(`Retirer ${d} de la bibliothèque ?`).then((ok) => { if (ok) bibliotheque.retirerDossier(d); })}>Retirer</button>
+        <button class="retirer" onclick={() => confirmer(`Retirer ${d} de la bibliothèque ?\nLes fichiers restent sur le disque, mais les notes, likes et écoutes de ses titres seront effacés.`).then((ok) => { if (ok) bibliotheque.retirerDossier(d); })}>Retirer</button>
       </div>
     {:else}
       <p class="aide">Aucun dossier pour l'instant.</p>
@@ -30,6 +33,23 @@
       <button class="bouton secondaire" disabled={!!bibliotheque.progression || !bibliotheque.dossiers.length} onclick={() => bibliotheque.scanner()}>
         <Icone nom="actualiser" taille={18} /> {bibliotheque.progression ? "Analyse en cours…" : "Réanalyser"}
       </button>
+    </div>
+  </section>
+
+  <section>
+    <h2>Son et enchaînement</h2>
+    <div class="carte"><ReglagesSon /></div>
+  </section>
+
+  <section>
+    <h2>Couleur de l'interface</h2>
+    <div class="couleurs">
+      <button class="puce" aria-pressed={reglages.accent === "pochette"} class:actif={reglages.accent === "pochette"} onclick={() => (reglages.accent = "pochette")}>
+        Selon la pochette
+      </button>
+      {#each ACCENTS as c (c)}
+        <button class="couleur" class:actif={reglages.accent === c} style:--c={c} aria-label="Couleur {c}" aria-pressed={reglages.accent === c} onclick={() => (reglages.accent = c)}></button>
+      {/each}
     </div>
   </section>
 
@@ -51,14 +71,9 @@
 
   <section>
     <h2>Raccourcis clavier</h2>
-    <dl class="raccourcis">
-      {#each raccourcis as [touches, description] (touches)}
-        <div>
-          <dt>{#each touches.split(" + ") as t, i (i)}{#if i}<span class="plus">+</span>{/if}<kbd>{t}</kbd>{/each}</dt>
-          <dd>{description}</dd>
-        </div>
-      {/each}
-    </dl>
+    <ListeRaccourcis liste={raccourcis} />
+    <h3>Dans une liste de titres</h3>
+    <ListeRaccourcis liste={raccourcisListe} />
   </section>
 </div>
 
@@ -141,32 +156,39 @@
     color: var(--texte-doux);
     font-size: 13px;
   }
-  .raccourcis {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 4px 32px;
+  .carte {
+    max-width: 640px;
+    padding: 20px;
+    border-radius: 14px;
+    background: rgb(255 255 255 / 0.04);
+    border: 1px solid var(--bord);
   }
-  .raccourcis div {
+  .couleurs {
     display: flex;
-    justify-content: space-between;
+    flex-wrap: wrap;
     align-items: center;
-    padding: 8px 0;
-    border-bottom: 1px solid rgb(255 255 255 / 0.06);
-    font-size: 14px;
+    gap: 12px;
+    margin-top: 12px;
   }
-  dd {
-    color: var(--texte-doux);
+  .puce.actif {
+    background: var(--accent);
+    color: #111;
   }
-  kbd {
-    font: inherit;
-    font-size: 12px;
-    padding: 2px 8px;
-    border-radius: 4px;
-    background: rgb(255 255 255 / 0.1);
-    border-bottom: 2px solid rgb(255 255 255 / 0.15);
+  .couleur {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: var(--c);
+    transition: transform 0.15s;
   }
-  .plus {
-    margin: 0 4px;
-    color: var(--texte-doux);
+  .couleur:hover {
+    transform: scale(1.12);
+  }
+  .couleur.actif {
+    box-shadow: 0 0 0 3px #16161c, 0 0 0 5px var(--c);
+  }
+  h3 {
+    margin: 20px 0 6px;
+    font-size: 15px;
   }
 </style>

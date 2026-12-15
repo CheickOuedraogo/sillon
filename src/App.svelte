@@ -11,22 +11,31 @@
   import Toasts from "./lib/composants/Toasts.svelte";
   import Ambiance from "./lib/composants/Ambiance.svelte";
   import DialogueAleatoire from "./lib/composants/DialogueAleatoire.svelte";
+  import Dialogue from "./lib/composants/Dialogue.svelte";
+  import EditeurInfos from "./lib/composants/EditeurInfos.svelte";
+  import ListeRaccourcis from "./lib/composants/ListeRaccourcis.svelte";
+  import ReglagesSon from "./lib/composants/ReglagesSon.svelte";
   import Confirmation from "./lib/composants/Confirmation.svelte";
   import Paroles from "./lib/vues/Paroles.svelte";
-  import { accentDepuis } from "./lib/couleurs";
+  import { getCurrentWindow } from "@tauri-apps/api/window";
+  import { MIX } from "./lib/mix";
+  import { accentChoisi } from "./lib/reglages.svelte";
   import { ecouterSpectre } from "./lib/spectre";
   import { lecteur } from "./lib/lecteur.svelte";
   import { nav, vueCourante } from "./lib/navigation.svelte";
-  import { gererClavier } from "./lib/raccourcis";
-  import { ui } from "./lib/ui.svelte";
+  import { gererClavier, raccourcis, raccourcisListe } from "./lib/raccourcis";
+  import { dialogues, ui } from "./lib/ui.svelte";
   import Accueil from "./lib/vues/Accueil.svelte";
   import Album from "./lib/vues/Album.svelte";
   import Albums from "./lib/vues/Albums.svelte";
   import Artiste from "./lib/vues/Artiste.svelte";
   import Artistes from "./lib/vues/Artistes.svelte";
   import Bienvenue from "./lib/vues/Bienvenue.svelte";
+  import Ecoutes from "./lib/vues/Ecoutes.svelte";
   import Favoris from "./lib/vues/Favoris.svelte";
+  import Genre from "./lib/vues/Genre.svelte";
   import Immersif from "./lib/vues/Immersif.svelte";
+  import Mix from "./lib/vues/Mix.svelte";
   import Playlist from "./lib/vues/Playlist.svelte";
   import Recherche from "./lib/vues/Recherche.svelte";
   import Reglages from "./lib/vues/Reglages.svelte";
@@ -46,6 +55,7 @@
       return pl ? bibliotheque.pistesDe(pl.pistes).find((p) => p.couleur)?.couleur : null;
     }
     if (vue.type === "favoris") return "#5038d8";
+    if (vue.type === "mix") return MIX[vue.id].couleurs[0];
     if (vue.type === "accueil") return lecteur.piste?.couleur;
     return null;
   });
@@ -60,7 +70,14 @@
 
   // Toute l'interface prend la teinte de la pochette en cours.
   $effect(() => {
-    document.documentElement.style.setProperty("--accent", accentDepuis(lecteur.piste?.couleur));
+    document.documentElement.style.setProperty("--accent", accentChoisi(lecteur.piste?.couleur));
+  });
+
+  // Le titre de la fenêtre suit la lecture : utile dans la barre des tâches.
+  $effect(() => {
+    const p = lecteur.piste;
+    const titre = p && lecteur.enLecture ? `${p.titre} — ${p.artiste} · Sillon` : "Sillon";
+    getCurrentWindow().setTitle(titre).catch(() => {});
   });
 
   // Remonte en haut à chaque changement de page.
@@ -120,6 +137,12 @@
               {#key vue.id}<Playlist id={vue.id} />{/key}
             {:else if vue.type === "favoris"}
               <Favoris />
+            {:else if vue.type === "genre"}
+              <Genre nom={vue.nom} />
+            {:else if vue.type === "mix"}
+              <Mix id={vue.id} />
+            {:else if vue.type === "ecoutes"}
+              <Ecoutes />
             {:else if vue.type === "reglages"}
               <Reglages />
             {/if}
@@ -139,11 +162,26 @@
 </div>
 
 <MenuContextuel />
+<EditeurInfos />
+{#if dialogues.son}
+  <Dialogue titre="Son" largeur={600} fermer={() => (dialogues.son = false)}><ReglagesSon /></Dialogue>
+{/if}
+{#if dialogues.aide}
+  <Dialogue titre="Raccourcis clavier" largeur={720} fermer={() => (dialogues.aide = false)}>
+    <ListeRaccourcis liste={raccourcis} />
+    <h3 class="aide-titre">Dans une liste de titres</h3>
+    <ListeRaccourcis liste={raccourcisListe} />
+  </Dialogue>
+{/if}
 <Confirmation />
 <DialogueAleatoire />
 <Toasts />
 
 <style>
+  .aide-titre {
+    margin: 22px 0 6px;
+    font-size: 15px;
+  }
   .app {
     display: grid;
     grid-template-columns: 300px minmax(0, 1fr) 320px;

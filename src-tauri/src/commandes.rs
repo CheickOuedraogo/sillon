@@ -1,10 +1,12 @@
 //! Commandes exposées à l'interface via `invoke`.
 
-use crate::db::{Base, Piste, Playlist};
+use crate::db::{Base, Ecoute, Piste, Playlist};
 use crate::erreur::{Erreur, Resultat};
-use crate::lecteur::{Etat, Lecteur};
+use crate::etiquettes::{self, Modifications};
+use crate::lecteur::{Etat, Lecteur, ReglagesSon};
 use crate::paroles::{self, Candidat, Paroles};
-use crate::{ffmpeg, media, scanner};
+use crate::{ffmpeg, m3u, media, scanner};
+use serde::Serialize;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -93,6 +95,41 @@ pub fn noter(app: State<Application>, ids: Vec<i64>, note: i64) -> Resultat<()> 
     app.base.noter(&ids, note)
 }
 
+/// Appelée par l'interface une fois le titre réellement écouté.
+#[tauri::command]
+pub fn compter_lecture(app: State<Application>, id: i64) -> Resultat<()> {
+    app.base.compter_lecture(id)
+}
+
+#[tauri::command(async)]
+pub fn lister_ecoutes(app: State<Application>, depuis: i64) -> Resultat<Vec<Ecoute>> {
+    app.base.ecoutes(depuis)
+}
+
+/// Écrit les métadonnées dans le fichier audio puis met la bibliothèque à jour.
+#[tauri::command(async)]
+pub fn modifier_etiquettes(
+    app: State<Application>,
+    id: i64,
+    modifications: Modifications,
+) -> Resultat<Piste> {
+    let chemin = PathBuf::from(piste(&app, id)?.chemin);
+    if scanner::est_video(&chemin) {
+        return Err("Sillon ne modifie pas les vidéos".into());
+    }
+    etiquettes::appliquer(&chemin, &modifications)?;
+    let dossier = app.base.dossier_de(id)?;
+    scanner::relire(&app.base, &app.dossier_pochettes, &dossier, &chemin)?;
+    piste(&app, id)
+}
+
+/// Ouvre le gestionnaire de fichiers sur le morceau.
+#[tauri::command(async)]
+pub fn afficher_dans_dossier(app: State<Application>, id: i64) -> Resultat<()> {
+    let chemin = piste(&app, id)?.chemin;
+    tauri_plugin_opener::reveal_item_in_dir(chemin).map_err(|e| Erreur(e.to_string()))
+}
+
 // ---- Playlists ---------------------------------------------------------------
 
 #[tauri::command]
@@ -129,6 +166,47 @@ pub fn definir_pistes_playlist(app: State<Application>, id: i64, pistes: Vec<i64
     app.base.definir_pistes_playlist(id, &pistes)
 }
 
+#[tauri::command(async)]
+pub fn exporter_playlist(
+    app: State<Application>,
+    pistes: Vec<i64>,
+    destination: String,
+) -> Resultat<()> {
+    let pistes: Vec<Piste> = pistes
+        .into_iter()
+        .filter_map(|id| app.base.piste(id).transpose())
+        .collect::<Resultat<_>>()?;
+    let destination = Path::new(&destination);
+    let dossier = destination.parent().unwrap_or(destination);
+    std::fs::write(destination, m3u::ecrire(&pistes, dossier))?;
+    Ok(())
+}
+
+#[derive(Serialize)]
+pub struct Import {
+    pub playlist: Playlist,
+    pub introuvables: usize,
+}
+
+#[tauri::command(async)]
+pub fn importer_playlist(app: State<Application>, chemin: String) -> Resultat<Import> {
+    let chemin = Path::new(&chemin);
+    let contenu = m3u::decoder(&std::fs::read(chemin)?);
+    let dossier = chemin.parent().unwrap_or(chemin);
+    let (pistes, introuvables) = m3u::retrouver(&contenu, dossier, &app.base.pistes()?);
+    if pistes.is_empty() {
+        return Err("aucun titre de cette playlist n'est dans ta bibliothèque".into());
+    }
+    let nom = chemin.file_stem().unwrap_or_default().to_string_lossy();
+    let mut playlist = app.base.creer_playlist(nom_valide(&nom)?)?;
+    app.base.definir_pistes_playlist(playlist.id, &pistes)?;
+    playlist.pistes = pistes;
+    Ok(Import {
+        playlist,
+        introuvables,
+    })
+}
+
 // ---- Lecture -----------------------------------------------------------------
 
 #[tauri::command]
@@ -152,9 +230,6 @@ pub fn lire(
         position,
         demarrer,
     );
-    if demarrer {
-        app.base.compter_lecture(id)?;
-    }
     media::metadonnees(&handle, &piste);
     media::etat(&handle, Some(demarrer), position);
     Ok(())
@@ -182,6 +257,11 @@ pub fn chercher(handle: AppHandle, app: State<Application>, secondes: f64) {
 #[tauri::command]
 pub fn regler_volume(app: State<Application>, volume: f32) {
     app.lecteur.volume(volume);
+}
+
+#[tauri::command]
+pub fn regler_son(app: State<Application>, reglages: ReglagesSon) {
+    app.lecteur.regler(reglages);
 }
 
 #[tauri::command]

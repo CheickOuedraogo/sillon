@@ -6,6 +6,7 @@
   import ListePistes from "../composants/ListePistes.svelte";
   import { dureeLongue, pluriel } from "../outils";
 
+  let filtre = $state("");
   const pistes = $derived(bibliotheque.favoris);
   const duree = $derived(pistes.reduce((s, p) => s + p.duree, 0));
 </script>
@@ -14,9 +15,9 @@
   {#snippet image()}<div class="coeur"><Icone nom="coeur" taille={80} /></div>{/snippet}
   {#snippet details()}<span>{pluriel(pistes.length, "titre")}{pistes.length ? `, ${dureeLongue(duree)}` : ""}</span>{/snippet}
 </EnTeteVue>
-<Actions {pistes} source="Titres likés" couleur="#5038d8" />
+<Actions {pistes} source="Titres likés" couleur="#5038d8" bind:filtre />
 {#if pistes.length}
-  <ListePistes {pistes} source="Titres likés" ajoute />
+  <ListePistes {pistes} source="Titres likés" ajoute {filtre} />
 {:else}
   <div class="vide">
     <h2>Les titres que tu aimes apparaîtront ici</h2>

@@ -2,23 +2,25 @@
   import { bibliotheque } from "../bibliotheque.svelte";
   import Actions from "../composants/Actions.svelte";
   import ListePistes from "../composants/ListePistes.svelte";
-  import { comparer, dureeLongue, pluriel } from "../outils";
-  import type { Piste } from "../types";
+  import { dureeLongue, organiser, pluriel, triParDefaut } from "../outils";
+  import type { CleTri, Tri } from "../types";
 
-  type Tri = "album" | "titre" | "artiste" | "ajout" | "duree" | "ecoutes" | "note";
-  let tri = $state<Tri>("album");
+  let tri = $state<Tri | null>(null);
+  let filtre = $state("");
 
-  const tris: Record<Tri, [string, (a: Piste, b: Piste) => number]> = {
-    album: ["Album", () => 0],
-    titre: ["Titre", (a, b) => comparer(a.titre, b.titre)],
-    artiste: ["Artiste", (a, b) => comparer(a.artiste, b.artiste) || comparer(a.album, b.album)],
-    ajout: ["Date d'ajout", (a, b) => b.ajouteLe - a.ajouteLe],
-    duree: ["Durée", (a, b) => b.duree - a.duree],
-    ecoutes: ["Les plus écoutés", (a, b) => b.lectures - a.lectures],
-    note: ["Les mieux notés", (a, b) => b.note - a.note],
-  };
+  const tris: [CleTri, string][] = [
+    ["titre", "Titre"],
+    ["artiste", "Artiste"],
+    ["album", "Album"],
+    ["ajout", "Date d'ajout"],
+    ["duree", "Durée"],
+    ["ecoutes", "Les plus écoutés"],
+    ["note", "Les mieux notés"],
+  ];
 
-  const pistes = $derived(tri === "album" ? bibliotheque.pistes : [...bibliotheque.pistes].sort(tris[tri][1]));
+  const pistes = $derived(bibliotheque.pistes);
+  // La lecture depuis l'en-tête suit l'ordre et le filtre affichés.
+  const affichees = $derived(organiser(pistes, filtre, tri).map((l) => l.p));
   const total = $derived(bibliotheque.pistes.reduce((s, p) => s + p.duree, 0));
 </script>
 
@@ -26,15 +28,19 @@
   <h1>Tous les titres</h1>
   <p>{pluriel(pistes.length, "titre")} · {dureeLongue(total)}</p>
 </div>
-<Actions {pistes} source="Tous les titres">
+<Actions pistes={affichees} source="Tous les titres" bind:filtre>
   <label class="tri">
     Trier par
-    <select bind:value={tri}>
-      {#each Object.entries(tris) as [cle, [libelle]] (cle)}<option value={cle}>{libelle}</option>{/each}
+    <select
+      value={tri?.cle ?? ""}
+      onchange={(e) => (tri = e.currentTarget.value ? triParDefaut(e.currentTarget.value as CleTri) : null)}
+    >
+      <option value="">Rangement par album</option>
+      {#each tris as [cle, libelle] (cle)}<option value={cle}>{libelle}</option>{/each}
     </select>
   </label>
 </Actions>
-<ListePistes {pistes} source="Tous les titres" ajoute />
+<ListePistes {pistes} source="Tous les titres" ajoute {filtre} bind:tri />
 
 <style>
   .entete {
@@ -50,7 +56,6 @@
     margin-top: 4px;
   }
   .tri {
-    margin-left: auto;
     display: flex;
     align-items: center;
     gap: 8px;

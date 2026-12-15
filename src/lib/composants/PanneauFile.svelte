@@ -97,7 +97,10 @@
       {#if suite.length}
         <div class="sous-titre">
           <h3>{lecteur.source ? `Ensuite : ${lecteur.source}` : "Ensuite"}</h3>
-          <button onclick={() => lecteur.viderLaSuite()}>Vider</button>
+          <span class="liens">
+            <button title="Enregistrer la file comme playlist" onclick={() => lecteur.enregistrerLaFile()}>Enregistrer</button>
+            <button onclick={() => lecteur.viderLaSuite()}>Vider</button>
+          </span>
         </div>
         {#each suite as s, k (`${s.id}-${k}`)}
           {@const indexFile = lecteur.index + 1 + k}
@@ -276,6 +279,11 @@
   }
   .carte-suivante .sous-titre {
     margin-top: 0;
+  }
+  .liens {
+    display: flex;
+    gap: 12px;
+    margin-left: 12px;
   }
   .sous-titre button {
     font-size: 13px;

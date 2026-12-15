@@ -68,6 +68,18 @@ const MIGRATIONS: &[&str] = &[
     "UPDATE pistes SET modifie_le = 0;",
     // v4 : note de 0 (sans note) à 5
     "ALTER TABLE pistes ADD COLUMN note INTEGER NOT NULL DEFAULT 0;",
+    // v5 : historique des écoutes, amorcé avec la dernière connue de chaque titre
+    r#"
+    CREATE TABLE ecoutes (
+        id       INTEGER PRIMARY KEY,
+        piste_id INTEGER NOT NULL REFERENCES pistes(id) ON DELETE CASCADE,
+        date     INTEGER NOT NULL
+    );
+    CREATE INDEX ecoutes_date ON ecoutes(date);
+    CREATE INDEX ecoutes_piste ON ecoutes(piste_id);
+    INSERT INTO ecoutes (piste_id, date)
+        SELECT id, derniere_lecture FROM pistes WHERE derniere_lecture IS NOT NULL;
+    "#,
 ];
 
 pub fn maintenant() -> i64 {
@@ -155,6 +167,14 @@ pub struct Playlist {
     pub nom: String,
     pub cree_le: i64,
     pub pistes: Vec<i64>,
+}
+
+/// Une écoute effective d'un titre.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Ecoute {
+    pub piste_id: i64,
+    pub date: i64,
 }
 
 pub struct Base {
@@ -333,11 +353,45 @@ impl Base {
     }
 
     pub fn compter_lecture(&self, id: i64) -> Resultat<()> {
-        self.conn().execute(
+        let mut conn = self.conn();
+        let date = maintenant();
+        let tx = conn.transaction()?;
+        let connue = tx.execute(
             "UPDATE pistes SET lectures = lectures + 1, derniere_lecture = ?2 WHERE id = ?1",
-            params![id, maintenant()],
+            params![id, date],
         )?;
+        if connue > 0 {
+            tx.execute(
+                "INSERT INTO ecoutes (piste_id, date) VALUES (?1, ?2)",
+                params![id, date],
+            )?;
+        }
+        tx.commit()?;
         Ok(())
+    }
+
+    /// Écoutes depuis une date, de la plus récente à la plus ancienne.
+    pub fn ecoutes(&self, depuis: i64) -> Resultat<Vec<Ecoute>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare(
+            "SELECT piste_id, date FROM ecoutes WHERE date >= ?1 ORDER BY date DESC, id DESC",
+        )?;
+        let lignes = stmt.query_map([depuis], |r| {
+            Ok(Ecoute {
+                piste_id: r.get(0)?,
+                date: r.get(1)?,
+            })
+        })?;
+        Ok(lignes.collect::<Result<_, _>>()?)
+    }
+
+    /// Dossier de la bibliothèque auquel appartient un titre.
+    pub fn dossier_de(&self, id: i64) -> Resultat<String> {
+        Ok(self
+            .conn()
+            .query_row("SELECT dossier FROM pistes WHERE id = ?1", [id], |r| {
+                r.get(0)
+            })?)
     }
 
     // ---- Paroles -----------------------------------------------------------
@@ -498,6 +552,24 @@ mod tests {
         assert_eq!(p.titre, "Nouveau titre");
         assert!(p.favori);
         assert_eq!(p.note, 5);
+    }
+
+    #[test]
+    fn historique_des_ecoutes() {
+        let base = Base::en_memoire().unwrap();
+        base.enregistrer_pistes(&[piste("/musique/a.flac")])
+            .unwrap();
+        let id = base.pistes().unwrap()[0].id;
+        base.compter_lecture(id).unwrap();
+        base.compter_lecture(id).unwrap();
+        // Un titre disparu entre-temps ne doit pas provoquer d'erreur.
+        base.compter_lecture(id + 1).unwrap();
+        assert_eq!(base.ecoutes(0).unwrap().len(), 2);
+        assert!(base.ecoutes(maintenant() + 10).unwrap().is_empty());
+        assert_eq!(base.piste(id).unwrap().unwrap().lectures, 2);
+
+        base.supprimer_chemins(&["/musique/a.flac".into()]).unwrap();
+        assert!(base.ecoutes(0).unwrap().is_empty());
     }
 
     #[test]

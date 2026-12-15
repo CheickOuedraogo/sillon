@@ -44,6 +44,8 @@ pub struct Bilan {
     pub mises_a_jour: usize,
     pub supprimees: usize,
     pub erreurs: usize,
+    /// Dossiers inaccessibles (disque débranché…), laissés tels quels.
+    pub indisponibles: usize,
 }
 
 fn extension_parmi(chemin: &Path, liste: &[&str]) -> bool {
@@ -86,6 +88,7 @@ pub fn scanner(
 
     for dossier in base.dossiers()? {
         let dates = base.dates_modification(&dossier)?;
+        let avant = presents.len();
         for entree in WalkDir::new(&dossier)
             .follow_links(true)
             .into_iter()
@@ -97,6 +100,12 @@ pub fn scanner(
             if dates.get(&chemin) != Some(&date_modification(entree.path())) {
                 a_traiter.push((dossier.clone(), entree.into_path()));
             }
+        }
+        // Plus aucun fichier : disque débranché ou partage réseau absent. Supprimer
+        // les pistes ferait perdre notes, likes et playlists.
+        if presents.len() == avant && !dates.is_empty() {
+            bilan.indisponibles += 1;
+            continue;
         }
         connus.insert(dossier, dates);
     }
@@ -181,6 +190,15 @@ pub fn scanner(
         termine: true,
     });
     Ok(bilan)
+}
+
+/// Relit un seul fichier, après modification de ses métadonnées.
+pub fn relire(base: &Base, dossier_pochettes: &Path, dossier: &str, chemin: &Path) -> Resultat<()> {
+    let pochettes = Pochettes::new(dossier_pochettes);
+    match lire_piste(dossier, chemin, &pochettes, ffmpeg::disponible())? {
+        Some(p) => base.enregistrer_pistes(&[p]),
+        None => Ok(()),
+    }
 }
 
 fn nom_sans_extension(chemin: &Path) -> String {
@@ -475,6 +493,32 @@ mod tests {
         assert!(est_video(Path::new("clip.MKV")));
         assert!(!est_media(Path::new("cover.jpg")));
         assert!(!est_media(Path::new("sans_extension")));
+    }
+
+    #[test]
+    fn un_disque_debranche_ne_vide_pas_la_bibliotheque() {
+        let racine = std::env::temp_dir().join(format!("sillon-scan-{}", std::process::id()));
+        let musique = racine.join("musique");
+        std::fs::create_dir_all(&musique).unwrap();
+        let wav = crate::etiquettes::tests::wav_silencieux();
+        for nom in ["a.wav", "b.wav"] {
+            std::fs::write(musique.join(nom), &wav).unwrap();
+        }
+        let base = Base::en_memoire().unwrap();
+        base.ajouter_dossier(&musique.to_string_lossy()).unwrap();
+        let analyser = || scanner(&base, &racine.join("pochettes"), |_| {}).unwrap();
+        assert_eq!(analyser().ajoutees, 2);
+
+        // Un fichier effacé disparaît bien de la bibliothèque.
+        std::fs::remove_file(musique.join("b.wav")).unwrap();
+        assert_eq!(analyser().supprimees, 1);
+
+        // Le dossier entier manque : rien n'est supprimé.
+        std::fs::rename(&musique, racine.join("ailleurs")).unwrap();
+        let bilan = analyser();
+        assert_eq!((bilan.supprimees, bilan.indisponibles), (0, 1));
+        assert_eq!(base.pistes().unwrap().len(), 1);
+        std::fs::remove_dir_all(&racine).unwrap();
     }
 
     #[test]

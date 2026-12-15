@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { nomLibre, tirerPlaylist, contient, correspond, duree, filtrerParNote, melanger, motsRecherche, normaliser, regrouperAlbums, regrouperArtistes } from "./outils";
+import {
+  activite, classer, composerMix, contient, correspond, duree, genresDe, jourRelatif, melanger, motsRecherche,
+  nomLibre, normaliser, organiser, radio, regrouperAlbums, regrouperArtistes, seuilEcoute, selonLaFile, triSuivant,
+} from "./outils";
 import type { Piste } from "./types";
 
 function piste(partiel: Partial<Piste>): Piste {
@@ -60,16 +63,7 @@ describe("melanger", () => {
   });
 });
 
-describe("playlist aléatoire", () => {
-  const pistes = [0, 1, 2, 3, 4, 5].map((note) => ({ id: note, note }) as Parameters<typeof tirerPlaylist>[0][number]);
-
-  it("respecte la taille et la plage de notes, sans doublon", () => {
-    const tirage = tirerPlaylist(pistes, 3, 2, 5);
-    expect(new Set(tirage.map((p) => p.id)).size).toBe(3);
-    expect(tirage.every((p) => p.note >= 2)).toBe(true);
-    expect(tirerPlaylist(pistes, 0, 0, 5)).toHaveLength(6);
-  });
-
+describe("nomLibre", () => {
   it("numérote les noms déjà pris", () => {
     expect(nomLibre("Mix", [])).toBe("Mix");
     expect(nomLibre("Mix", ["Mix", "Mix 2"])).toBe("Mix 3");
@@ -85,11 +79,115 @@ describe("contient", () => {
   });
 });
 
-describe("filtrerParNote", () => {
-  it("garde les notes de la plage, bornes comprises", () => {
-    const pistes = [0, 1, 3, 5].map((note, id) => piste({ id, note }));
-    expect(filtrerParNote(pistes, 3, 5).map((p) => p.note)).toEqual([3, 5]);
-    expect(filtrerParNote(pistes, 0, 0).map((p) => p.note)).toEqual([0]);
-    expect(filtrerParNote(pistes, 4, 4)).toEqual([]);
+describe("organiser", () => {
+  const pistes = [piste({ id: 1, titre: "Zéphyr", note: 2 }), piste({ id: 2, titre: "Écume", note: 5 }), piste({ id: 3, titre: "Brume", note: 2 })];
+  const ids = (l: { p: Piste }[]) => l.map((x) => x.p.id);
+
+  it("filtre et trie en gardant la position d'origine", () => {
+    expect(ids(organiser(pistes, "", null))).toEqual([1, 2, 3]);
+    expect(ids(organiser(pistes, "", { cle: "titre", inverse: false }))).toEqual([3, 2, 1]);
+    expect(organiser(pistes, "ecume", null)).toEqual([{ p: pistes[1], origine: 1 }]);
+  });
+
+  it("garde l'ordre d'origine à égalité, même inversé", () => {
+    expect(ids(organiser(pistes, "", { cle: "note", inverse: true }))).toEqual([2, 1, 3]);
+    expect(ids(organiser(pistes, "", { cle: "note", inverse: false }))).toEqual([1, 3, 2]);
+  });
+
+  it("revient à l'ordre d'origine au troisième clic", () => {
+    const premier = triSuivant(null, "note");
+    expect(premier).toEqual({ cle: "note", inverse: true });
+    const second = triSuivant(premier, "note");
+    expect(second).toEqual({ cle: "note", inverse: false });
+    expect(triSuivant(second, "note")).toBeNull();
+    expect(triSuivant(second, "titre")).toEqual({ cle: "titre", inverse: false });
+  });
+});
+
+describe("mix et radio", () => {
+  const jour = 86_400;
+  const maintenant = 1000 * jour;
+
+  it("compose les mix d'après les habitudes", () => {
+    const pistes = [
+      piste({ id: 1, favori: true, lectures: 3, derniereLecture: maintenant - 40 * jour }),
+      piste({ id: 2, lectures: 8, derniereLecture: maintenant - jour }),
+      piste({ id: 3, ajouteLe: maintenant - 2 * jour }),
+    ];
+    const mix = (id: Parameters<typeof composerMix>[0]) => composerMix(id, pistes, maintenant).map((p) => p.id);
+    expect(mix("adores")).toEqual([1]);
+    expect(mix("boucle")).toEqual([2, 1]);
+    expect(mix("nouveautes")).toEqual([3]);
+    expect(mix("oublies")).toEqual([1]);
+    expect(mix("decouverte")).toEqual([3]);
+  });
+
+  it("sépare les genres", () => {
+    expect(genresDe({ genre: "Rock; Pop/Folk," })).toEqual(["Rock", "Pop", "Folk"]);
+    expect(genresDe({ genre: null })).toEqual([]);
+  });
+
+  it("préfère les titres proches, sans doublon ni titre exclu", () => {
+    const pistes = [
+      piste({ id: 1, artiste: "A", artisteAlbum: "A", genre: "Rock" }),
+      piste({ id: 2, artiste: "B", artisteAlbum: "B", genre: "Jazz" }),
+      piste({ id: 3, artiste: "C", artisteAlbum: "C", genre: "Pop; rock" }),
+      piste({ id: 4, artiste: "A", artisteAlbum: "A", genre: "Rock" }),
+    ];
+    expect(radio(pistes[0], pistes, 2, new Set(), () => 0).map((p) => p.id)).toEqual([4, 3]);
+    expect(radio(pistes[0], pistes, 9, new Set([4]), () => 0).map((p) => p.id)).toEqual([3, 2]);
+  });
+
+  it("évite trois titres d'affilée du même artiste", () => {
+    const pistes = [1, 2, 3, 4].map((id) => piste({ id, artiste: "A", artisteAlbum: "A" }));
+    pistes.push(piste({ id: 5, artiste: "B", artisteAlbum: "B" }));
+    const suite = radio(pistes[0], pistes, 4, new Set(), () => 0).map((p) => p.artiste);
+    expect(suite).toEqual(["A", "A", "B", "A"]);
+  });
+});
+
+describe("écoutes", () => {
+  it("compte un titre à partir de la moitié, 30 s au plus", () => {
+    expect([seuilEcoute(200), seuilEcoute(20), seuilEcoute(0)]).toEqual([30, 10, 30]);
+  });
+
+  it("classe par nombre d'écoutes et ignore les titres disparus", () => {
+    const parId = new Map([1, 2].map((id) => [id, piste({ id, artiste: `N${id}` })]));
+    const ecoutes = [1, 2, 2, 9].map((pisteId) => ({ pisteId, date: 0 }));
+    const resultat = classer(ecoutes, parId, (p) => p.artiste, (p) => p.artiste);
+    expect(resultat).toEqual([
+      { element: "N2", ecoutes: 2, duree: 200 },
+      { element: "N1", ecoutes: 1, duree: 100 },
+    ]);
+  });
+
+  it("répartit l'activité par jour ou par mois", () => {
+    const maintenant = new Date(2026, 2, 15, 12);
+    const le = (...d: [number, number, number, number?]) => ({ pisteId: 1, date: new Date(...d).getTime() / 1000 });
+    const jours = activite([le(2026, 2, 15, 1), le(2026, 2, 9), le(2026, 2, 8, 23)], 7, maintenant);
+    expect(jours.map((j) => j.ecoutes)).toEqual([1, 0, 0, 0, 0, 0, 1]);
+    const mois = activite([le(2026, 2, 1), le(2025, 3, 1), le(2025, 2, 31)], 365, maintenant);
+    expect(mois).toHaveLength(12);
+    expect([mois[0].ecoutes, mois[11].ecoutes]).toEqual([1, 1]);
+  });
+
+  it("nomme les jours proches", () => {
+    const maintenant = new Date(2026, 2, 15, 0, 30);
+    expect(jourRelatif(new Date(2026, 2, 15, 0, 5).getTime() / 1000, maintenant)).toBe("Aujourd'hui");
+    expect(jourRelatif(new Date(2026, 2, 14, 23, 50).getTime() / 1000, maintenant)).toBe("Hier");
+  });
+});
+
+describe("selonLaFile", () => {
+  const lignes = [1, 2, 3, 4].map((id, origine) => ({ p: piste({ id }), origine }));
+  it("suit l'ordre de la file et garde les absents à la fin", () => {
+    expect(selonLaFile(lignes, [3, 1, 4]).map((l) => l.p.id)).toEqual([3, 1, 4, 2]);
+  });
+  it("conserve la position d'origine de chaque ligne", () => {
+    expect(selonLaFile(lignes, [4, 3, 2, 1]).map((l) => l.origine)).toEqual([3, 2, 1, 0]);
+  });
+  it("place un titre en double à chacune de ses places", () => {
+    const doublons = [7, 8, 7].map((id, origine) => ({ p: piste({ id }), origine }));
+    expect(selonLaFile(doublons, [7, 8, 7]).map((l) => l.origine)).toEqual([0, 1, 2]);
   });
 });

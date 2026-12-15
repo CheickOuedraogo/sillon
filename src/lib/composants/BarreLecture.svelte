@@ -5,7 +5,8 @@
   import { menuPistes, ouvrirMenu } from "../menu.svelte";
   import { aller, basculerVue, vueCourante } from "../navigation.svelte";
   import { cleAlbum, duree } from "../outils";
-  import { ui } from "../ui.svelte";
+  import { reglages } from "../reglages.svelte";
+  import { dialogues, ui } from "../ui.svelte";
   import { choixAleatoire } from "../aleatoire.svelte";
   import Curseur from "./Curseur.svelte";
   import Etoiles from "./Etoiles.svelte";
@@ -113,6 +114,15 @@
   </div>
 
   <div class="droite">
+    <button
+      class="petit"
+      class:actif={reglages.egaliseurActif}
+      aria-label="Égaliseur et son"
+      title="Égaliseur et son (E)"
+      onclick={() => (dialogues.son = true)}
+    >
+      <Icone nom="egaliseur" taille={18} />
+    </button>
     <button class="petit" class:actif={lecteur.minuterie} aria-label="Minuterie de sommeil" title="Minuterie de sommeil" onclick={menuMinuterie}>
       <Icone nom="lune" taille={18} />
     </button>
@@ -150,7 +160,7 @@
 <style>
   .barre {
     display: grid;
-    grid-template-columns: minmax(180px, 1fr) minmax(320px, 720px) minmax(180px, 1fr);
+    grid-template-columns: minmax(240px, 1fr) minmax(320px, 600px) minmax(240px, 1fr);
     align-items: center;
     gap: 16px;
     height: 80px;
@@ -345,14 +355,17 @@
       transform: translateX(-14px);
     }
   }
+  /* La note reste accessible dans le panneau : la place va au titre. */
+  @media (max-width: 1400px) {
+    .etoiles {
+      display: none;
+    }
+  }
   @media (max-width: 1100px) {
     .barre {
       grid-template-columns: minmax(0, 1fr) minmax(260px, 1.2fr) auto;
       gap: 10px;
       padding: 0 10px;
-    }
-    .etoiles {
-      display: none;
     }
     .commandes {
       gap: 8px;

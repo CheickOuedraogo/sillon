@@ -2,7 +2,9 @@
   import { choixAleatoire } from "../aleatoire.svelte";
   import { bibliotheque } from "../bibliotheque.svelte";
   import { lecteur } from "../lecteur.svelte";
+  import { exporterPlaylist, importerPlaylist } from "../dossiers";
   import { ouvrirMenu } from "../menu.svelte";
+  import { confirmer } from "../paroles.svelte";
   import { aller, vueCourante } from "../navigation.svelte";
   import { pluriel } from "../outils";
   import type { Playlist, Vue } from "../types";
@@ -17,6 +19,7 @@
   const liens: { libelle: string; icone: NomIcone; vue: Vue }[] = [
     { libelle: "Accueil", icone: "accueil", vue: { type: "accueil" } },
     { libelle: "Rechercher", icone: "recherche", vue: { type: "recherche" } },
+    { libelle: "Mes écoutes", icone: "statistiques", vue: { type: "ecoutes" } },
   ];
 
   function actif(v: Vue) {
@@ -27,8 +30,24 @@
     ouvrirMenu(e, [
       { libelle: "Lire", icone: "lecture", action: () => lecteur.lireListe(bibliotheque.pistesDe(pl.pistes), 0, `Playlist · ${pl.nom}`) },
       { libelle: "Ajouter à la file d'attente", icone: "file", action: () => lecteur.ajouterALaFile(bibliotheque.pistesDe(pl.pistes)) },
+      { libelle: "Exporter en M3U", icone: "exporter", action: () => exporterPlaylist(pl.nom, bibliotheque.pistesDe(pl.pistes)) },
       { separateur: true },
-      { libelle: "Supprimer", icone: "poubelle", danger: true, action: () => bibliotheque.supprimerPlaylist(pl.id) },
+      {
+        libelle: "Supprimer",
+        icone: "poubelle",
+        danger: true,
+        action: async () => {
+          if (await confirmer(`Supprimer « ${pl.nom} » ? Les titres restent dans ta bibliothèque.`)) bibliotheque.supprimerPlaylist(pl.id);
+        },
+      },
+    ]);
+  }
+
+  function menuAjout(e: MouseEvent) {
+    ouvrirMenu(e, [
+      { libelle: "Nouvelle playlist", icone: "plus", action: nouvelle },
+      { libelle: "Playlist aléatoire", icone: "aleatoire", action: () => choixAleatoire.generer(bibliotheque.pistes) },
+      { libelle: "Importer une playlist M3U", icone: "importer", action: importerPlaylist },
     ]);
   }
 
@@ -78,7 +97,7 @@
         <Icone nom="bibliotheque" taille={24} />
         <span class="libelle">Bibliothèque</span>
       </button>
-      <button class="icone" aria-label="Créer une playlist" title="Créer une playlist" onclick={nouvelle}>
+      <button class="icone" aria-label="Créer ou importer une playlist" title="Créer ou importer une playlist" onclick={menuAjout}>
         <Icone nom="plus" />
       </button>
     </header>
@@ -288,6 +307,9 @@
     padding: 8px;
     border-radius: 6px;
     text-align: left;
+    /* Les longues listes d'albums et d'artistes ne sont dessinées qu'à l'écran. */
+    content-visibility: auto;
+    contain-intrinsic-height: auto 64px;
   }
   .element:hover {
     background: rgb(255 255 255 / 0.07);

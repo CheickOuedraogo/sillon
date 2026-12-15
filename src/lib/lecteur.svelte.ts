@@ -2,8 +2,10 @@
 // Le moteur Rust ne joue qu'une piste ; tout l'enchaînement est décidé ici.
 import { api, evenements } from "./api";
 import { bibliotheque } from "./bibliotheque.svelte";
-import { erreur, notifier } from "./notifications.svelte";
-import { melanger } from "./outils";
+import { melangerPistes } from "./melange";
+import { erreur, notifier, notifierAnnulable } from "./notifications.svelte";
+import { nomLibre, radio, seuilEcoute } from "./outils";
+import { reglages } from "./reglages.svelte";
 import type { Piste, Repetition } from "./types";
 
 const CLE_SESSION = "sillon:session";
@@ -33,6 +35,8 @@ class Lecteur {
   volume = $state(0.8);
   muet = $state(false);
   aleatoire = $state(false);
+  /** Augmente à chaque nouveau mélange : les listes affichées remontent en haut. */
+  melanges = $state(0);
   repetition = $state<Repetition>("non");
 
   /** Minuterie de sommeil : horodatage de fin, ou "fin" pour la fin du titre. */
@@ -48,9 +52,16 @@ class Lecteur {
   #animation = 0;
   #dernierEnregistrement = 0;
   #minuterieId: ReturnType<typeof setTimeout> | null = null;
+  /** Mélange remplacé par le dernier, pour pouvoir y revenir. */
+  #melangePrecedent: { file: number[]; index: number; source: string } | null = null;
+
+  // Temps réellement écouté du titre en cours : un titre sauté ne compte pas.
+  #ecoute = 0;
+  #ecouteComptee = false;
 
   async initialiser() {
     await evenements.etat((e) => {
+      if (this.enLecture && e.enLecture && e.pisteId === this.pisteId) this.#mesurerEcoute();
       this.enLecture = e.enLecture;
       this.duree = e.duree || this.duree;
       this.#base = e.position;
@@ -65,6 +76,14 @@ class Lecteur {
 
     this.restaurer();
     window.addEventListener("beforeunload", () => this.enregistrer());
+  }
+
+  /** Appelée à chaque nouvelle de l'état, soit environ quatre fois par seconde. */
+  #mesurerEcoute() {
+    this.#ecoute += Math.min(1, (performance.now() - this.#horodatage) / 1000);
+    if (this.#ecouteComptee || this.pisteId == null || this.#ecoute < seuilEcoute(this.duree)) return;
+    this.#ecouteComptee = true;
+    bibliotheque.compterLecture(this.pisteId);
   }
 
   #animer() {
@@ -84,12 +103,11 @@ class Lecteur {
   async lireListe(pistes: Piste[], depart = 0, source = "") {
     if (!pistes.length) return;
     const ids = pistes.map((p) => p.id);
+    const remelange = this.#remelange(source);
     this.fileOriginale = ids;
     this.source = source;
     if (this.aleatoire) {
-      const premier = ids[depart];
-      this.file = [premier, ...melanger(ids.filter((_, i) => i !== depart))];
-      this.index = 0;
+      this.#nouveauMelange(this.#melanger(ids.filter((_, i) => i !== depart), ids[depart]), remelange);
     } else {
       this.file = [...ids];
       this.index = depart;
@@ -97,10 +115,90 @@ class Lecteur {
     await this.#chargerCourante(true);
   }
 
+  /** Lance une liste mélangée ; le premier titre profite aussi de la pondération. */
   async lireAleatoire(pistes: Piste[], source = "") {
     if (!pistes.length) return;
+    const remelange = this.#remelange(source);
     this.aleatoire = true;
-    await this.lireListe(pistes, Math.floor(Math.random() * pistes.length), source);
+    const ids = pistes.map((p) => p.id);
+    this.fileOriginale = ids;
+    this.source = source;
+    this.#nouveauMelange(this.#melanger(ids, null), remelange);
+    await this.#chargerCourante(true);
+  }
+
+  /** Mélange des titres selon les réglages ; `premier` ouvre la liste. */
+  #melanger(ids: number[], premier: number | null): number[] {
+    const options = {
+      ponderer: reglages.melangePondere,
+      espacer: reglages.melangeEspace,
+      parAlbums: reglages.melangeAlbums,
+    };
+    const pistes = bibliotheque.pistesDe(ids);
+    const tete = premier != null ? (bibliotheque.parId.get(premier) ?? null) : null;
+    return melangerPistes(pistes, options, tete).map((p) => p.id);
+  }
+
+  /** Vrai si la liste en cours est déjà mélangée et va l'être à nouveau. */
+  #remelange(source: string): boolean {
+    return this.aleatoire && this.source === source && this.file.length > 0;
+  }
+
+  /** Installe un nouvel ordre ; un remélange peut être annulé. */
+  #nouveauMelange(file: number[], annulable: boolean) {
+    if (annulable) {
+      this.#melangePrecedent = { file: [...this.file], index: this.index, source: this.source };
+      notifierAnnulable("Liste remélangée", () => this.annulerMelange());
+    }
+    this.file = file;
+    this.index = 0;
+    this.melanges++;
+  }
+
+  /** Revient au mélange précédent et au titre qui jouait alors. */
+  async annulerMelange() {
+    const avant = this.#melangePrecedent;
+    if (!avant) return;
+    this.#melangePrecedent = null;
+    const courant = this.pisteId;
+    this.file = avant.file;
+    this.index = avant.index;
+    this.source = avant.source;
+    this.aleatoire = true;
+    this.melanges++;
+    if (this.pisteId !== courant) await this.#chargerCourante(true);
+    else this.enregistrer();
+  }
+
+  /** Fige l'ordre de lecture actuel dans une nouvelle playlist. */
+  async enregistrerLeMelange() {
+    const nom = nomLibre(`Mélange · ${this.source.replace(/^[^·]*· /, "") || "Sillon"}`, bibliotheque.playlists.map((p) => p.nom));
+    const pl = await bibliotheque.creerPlaylist(nom, [...this.file]);
+    if (pl) notifier(`Mélange enregistré dans « ${pl.nom} »`);
+    return pl;
+  }
+
+  /** Enchaîne des titres proches de celui-ci. */
+  async lancerRadio(graine: Piste) {
+    // L'ordre est déjà composé : l'aléatoire le déferait.
+    this.aleatoire = false;
+    await this.lireListe([graine, ...radio(graine, bibliotheque.pistes)], 0, `Radio · ${graine.titre}`);
+  }
+
+  async enregistrerLaFile() {
+    const nom = nomLibre("File d'attente", bibliotheque.playlists.map((p) => p.nom));
+    const pl = await bibliotheque.creerPlaylist(nom, [...this.file]);
+    if (pl) notifier(`File enregistrée dans « ${pl.nom} »`);
+    return pl;
+  }
+
+  /** Complète la file avec des titres proches ; faux s'il n'y a rien à ajouter. */
+  #prolonger(): boolean {
+    if (!reglages.lectureContinue || !this.piste) return false;
+    const suite = radio(this.piste, bibliotheque.pistes, 20, new Set(this.file)).map((p) => p.id);
+    this.file.push(...suite);
+    this.fileOriginale.push(...suite);
+    return suite.length > 0;
   }
 
   lireEnsuite(pistes: Piste[]) {
@@ -172,7 +270,17 @@ class Lecteur {
     if (this.index < this.file.length - 1) {
       this.index++;
     } else if (this.repetition === "tout") {
-      this.index = 0;
+      // Chaque tour a son propre ordre, sans rejouer d'affilée le dernier titre.
+      if (this.aleatoire && this.file.length > 1) {
+        const dernier = this.file[this.index];
+        const ordre = this.#melanger(this.file, null);
+        if (ordre[0] === dernier) ordre.push(ordre.shift()!);
+        this.#nouveauMelange(ordre, false);
+      } else {
+        this.index = 0;
+      }
+    } else if (this.#prolonger()) {
+      this.index++;
     } else {
       await api.pause();
       return;
@@ -228,8 +336,8 @@ class Lecteur {
     const courant = this.pisteId;
     if (this.aleatoire) {
       const reste = this.file.filter((_, i) => i !== this.index);
-      this.file = courant != null ? [courant, ...melanger(reste)] : melanger(reste);
-      this.index = courant != null ? 0 : -1;
+      this.#nouveauMelange(this.#melanger(reste, courant), false);
+      if (courant == null) this.index = -1;
     } else {
       // Reprend l'ordre d'origine, en gardant les ajouts faits entre-temps.
       const presents = new Set(this.file);
@@ -276,9 +384,10 @@ class Lecteur {
     const piste = bibliotheque.parId.get(id);
     this.position = position;
     this.duree = piste?.duree ?? 0;
+    this.#ecoute = 0;
+    this.#ecouteComptee = false;
     try {
       await api.lire(id, position, demarrer);
-      if (demarrer) bibliotheque.compterLecture(id);
     } catch (e) {
       erreur(e);
     }
@@ -295,10 +404,9 @@ class Lecteur {
       await this.#chargerCourante(true);
       return;
     }
-    if (this.index >= this.file.length - 1 && this.repetition !== "tout") {
-      this.enLecture = false;
-      return;
-    }
+    const derniere = this.index >= this.file.length - 1;
+    // Le moteur publie lui-même l'arrêt, une fois le titre vraiment terminé.
+    if (derniere && this.repetition !== "tout" && !this.#prolonger()) return;
     await this.suivant();
   }
 

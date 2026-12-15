@@ -3,6 +3,7 @@ import type { NomIcone } from "./composants/Icone.svelte";
 import { bibliotheque } from "./bibliotheque.svelte";
 import { lecteur } from "./lecteur.svelte";
 import { aller } from "./navigation.svelte";
+import { modifierInfos } from "./etiquettes.svelte";
 import { cleAlbum } from "./outils";
 import type { Piste } from "./types";
 
@@ -38,13 +39,16 @@ export function fermerMenu() {
 /** Actions communes à une sélection de pistes. */
 export function menuPistes(
   pistes: Piste[],
-  options: { playlistId?: number; position?: number; indexFile?: number } = {},
+  options: { playlistId?: number; positions?: number[]; indexFile?: number } = {},
 ): ElementMenu[] {
   const unique = pistes.length === 1 ? pistes[0] : null;
   const elements: ElementMenu[] = [
     { libelle: "Lire", icone: "lecture", action: () => lecteur.lireListe(pistes, 0) },
     { libelle: "Lire ensuite", icone: "prise", action: () => lecteur.lireEnsuite(pistes) },
     { libelle: "Ajouter à la file d'attente", icone: "file", action: () => lecteur.ajouterALaFile(pistes) },
+    ...(unique
+      ? [{ libelle: "Lancer la radio du titre", icone: "radio" as const, action: () => lecteur.lancerRadio(unique) }]
+      : []),
     { separateur: true },
     {
       libelle: "Ajouter à une playlist",
@@ -81,12 +85,12 @@ export function menuPistes(
       action: () => bibliotheque.basculerFavori(unique.id),
     });
   }
-  if (options.playlistId != null && options.position != null) {
+  if (options.playlistId != null && options.positions?.length) {
     elements.push({
       libelle: "Retirer de cette playlist",
       icone: "poubelle",
       danger: true,
-      action: () => bibliotheque.retirerDePlaylist(options.playlistId!, options.position!),
+      action: () => bibliotheque.retirerDePlaylist(options.playlistId!, options.positions!),
     });
   }
   if (options.indexFile != null) {
@@ -96,8 +100,13 @@ export function menuPistes(
       action: () => lecteur.retirerDeLaFile(options.indexFile!),
     });
   }
+  elements.push(
+    { separateur: true },
+    { libelle: "Modifier les informations", icone: "crayon", action: () => modifierInfos(pistes) },
+  );
   if (unique) {
     elements.push(
+      { libelle: "Afficher dans le dossier", icone: "dossier", action: () => bibliotheque.afficherDansDossier(unique.id) },
       { separateur: true },
       { libelle: "Aller à l'album", icone: "album", action: () => aller({ type: "album", cle: cleAlbum(unique) }) },
       { libelle: "Aller à l'artiste", icone: "micro", action: () => aller({ type: "artiste", nom: unique.artiste }) },

@@ -7,10 +7,10 @@
 
 use crate::db::Piste;
 use crate::erreur::{Erreur, Resultat};
-use lofty::config::WriteOptions;
-use lofty::file::{AudioFile, TaggedFileExt};
+use crate::etiquettes;
+use lofty::file::TaggedFileExt;
 use lofty::prelude::ItemKey;
-use lofty::tag::{Tag, TagType};
+use lofty::tag::TagType;
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -182,43 +182,22 @@ pub fn exporter_lrc(chemin: &Path, contenu: &str, ecraser: bool) -> Resultat<Pat
     Ok(destination)
 }
 
-/// Écrit les paroles dans les métadonnées. Le travail se fait sur une copie,
-/// qui ne remplace l'original qu'une fois l'écriture réussie.
+/// Écrit les paroles dans les métadonnées du fichier.
 pub fn integrer(chemin: &Path, contenu: &str) -> Resultat<()> {
-    let extension = chemin.extension().and_then(|e| e.to_str()).unwrap_or("tmp");
-    let copie = chemin.with_extension(format!("sillon-tmp.{extension}"));
-    std::fs::copy(chemin, &copie)?;
-    let resultat = ecrire_etiquette(&copie, contenu)
-        .and_then(|()| std::fs::rename(&copie, chemin).map_err(Erreur::from));
-    if resultat.is_err() {
-        let _ = std::fs::remove_file(&copie);
-    }
-    resultat
-}
-
-fn ecrire_etiquette(chemin: &Path, contenu: &str) -> Resultat<()> {
-    let mut fichier = lofty::read_from_path(chemin)?;
-    let type_principal = fichier.primary_tag_type();
-    if fichier.primary_tag().is_none() {
-        fichier.insert_tag(Tag::new(type_principal));
-    }
-    let tag = fichier
-        .primary_tag_mut()
-        .ok_or("ce format n'accepte pas de métadonnées")?;
-    // ID3v2 n'accepte que la trame « paroles non synchronisées » (USLT).
-    let cle = if type_principal == TagType::Id3v2 {
-        ItemKey::UnsyncLyrics
-    } else {
-        ItemKey::Lyrics
-    };
-    tag.remove_key(ItemKey::Lyrics);
-    tag.remove_key(ItemKey::UnsyncLyrics);
-    if !tag.insert_text(cle, contenu.to_string()) {
-        return Err("ce format n'accepte pas les paroles intégrées".into());
-    }
-    fichier
-        .save_to_path(chemin, WriteOptions::default())
-        .map_err(|e| Erreur(format!("écriture impossible : {e}")))
+    etiquettes::modifier(chemin, |tag, type_principal| {
+        // ID3v2 n'accepte que la trame « paroles non synchronisées » (USLT).
+        let cle = if type_principal == TagType::Id3v2 {
+            ItemKey::UnsyncLyrics
+        } else {
+            ItemKey::Lyrics
+        };
+        tag.remove_key(ItemKey::Lyrics);
+        tag.remove_key(ItemKey::UnsyncLyrics);
+        if !tag.insert_text(cle, contenu.to_string()) {
+            return Err("ce format n'accepte pas les paroles intégrées".into());
+        }
+        Ok(())
+    })
 }
 
 // ---- Correspondance ----------------------------------------------------------
@@ -546,23 +525,7 @@ mod tests {
         let dossier = std::env::temp_dir().join(format!("sillon-test-{}", std::process::id()));
         std::fs::create_dir_all(&dossier).unwrap();
         let chemin = dossier.join("silence.wav");
-        // WAV PCM 16 bits mono, 100 échantillons nuls.
-        let mut wav = b"RIFF".to_vec();
-        wav.extend(236u32.to_le_bytes());
-        wav.extend(b"WAVEfmt ");
-        wav.extend(16u32.to_le_bytes());
-        for v in [1u16, 1] {
-            wav.extend(v.to_le_bytes());
-        }
-        wav.extend(8000u32.to_le_bytes());
-        wav.extend(16000u32.to_le_bytes());
-        for v in [2u16, 16] {
-            wav.extend(v.to_le_bytes());
-        }
-        wav.extend(b"data");
-        wav.extend(200u32.to_le_bytes());
-        wav.extend([0u8; 200]);
-        std::fs::write(&chemin, wav).unwrap();
+        std::fs::write(&chemin, etiquettes::tests::wav_silencieux()).unwrap();
 
         integrer(&chemin, "[00:01.00]Bonjour").unwrap();
         let lues = lire_fichier(&chemin).unwrap();

@@ -2,14 +2,16 @@
   import { bibliotheque } from "../bibliotheque.svelte";
   import Banniere from "../composants/Banniere.svelte";
   import CarteAlbum from "../composants/CarteAlbum.svelte";
+  import CarteMix from "../composants/CarteMix.svelte";
   import CarteArtiste from "../composants/CarteArtiste.svelte";
   import Grille from "../composants/Grille.svelte";
   import Pochette from "../composants/Pochette.svelte";
   import Egaliseur from "../composants/Egaliseur.svelte";
   import { lecteur } from "../lecteur.svelte";
   import { aller } from "../navigation.svelte";
-  import { cleAlbum } from "../outils";
-  import type { Album } from "../types";
+  import { MIX } from "../mix";
+  import { cleAlbum, composerMix, melanger } from "../outils";
+  import type { Album, IdMix } from "../types";
 
   // Albums triés par dernière écoute, puis par ajout.
   const recents = $derived(
@@ -35,8 +37,13 @@
       .sort((x, y) => y.n - x.n || y.a.pistes.length - x.a.pistes.length)
       .map((x) => x.a),
   );
-  const decouverte = $derived(
-    bibliotheque.albums.filter((a) => a.pistes.every((p) => p.lectures === 0)).sort(() => 0.5 - Math.random()),
+  // Tirés une fois pour toutes à l'ouverture de la page : sinon chaque like ou
+  // note redistribuerait les cartes.
+  const decouverte = melanger(bibliotheque.albums.filter((a) => a.pistes.every((p) => p.lectures === 0))).slice(0, 10);
+
+  // « À découvrir » a déjà sa rangée plus bas. Un mix de trois titres n'a guère d'intérêt : on attend qu'il ait de la matière.
+  const mix = $derived(
+    (Object.keys(MIX) as IdMix[]).filter((id) => id !== "decouverte").map((id) => ({ id, pistes: composerMix(id, bibliotheque.pistes) })).filter((m) => m.pistes.length >= 4),
   );
 
   const enCours = (a: Album) => lecteur.piste != null && cleAlbum(lecteur.piste) === a.cle;
@@ -57,6 +64,15 @@
         </button>
       {/each}
     </div>
+  {/if}
+
+  {#if mix.length}
+    <section class="mix">
+      <h2>Composés pour toi</h2>
+      <div>
+        {#each mix as m (m.id)}<CarteMix id={m.id} pistes={m.pistes} />{/each}
+      </div>
+    </section>
   {/if}
 
   {#if recents.length}
@@ -80,8 +96,8 @@
   </Grille>
 
   {#if decouverte.length}
-    <Grille titre="Jamais écoutés" ligneUnique>
-      {#each decouverte.slice(0, 10) as a (a.cle)}<CarteAlbum album={a} />{/each}
+    <Grille titre="Jamais écoutés" tout={{ type: "mix", id: "decouverte" }} ligneUnique>
+      {#each decouverte as a (a.cle)}<CarteAlbum album={a} />{/each}
     </Grille>
   {/if}
 </div>
@@ -89,6 +105,21 @@
 <style>
   .accueil {
     padding: 8px 12px 32px;
+  }
+  .mix {
+    padding: 0 12px;
+    margin-bottom: 36px;
+  }
+  .mix h2 {
+    margin-bottom: 14px;
+    font-size: 24px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+  .mix > div {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 14px;
   }
   .raccourcis {
     display: grid;

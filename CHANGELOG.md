@@ -10,6 +10,43 @@ projet respecte le [versionnage sémantique](https://semver.org/lang/fr/).
 ### Ajouté
 
 - Recette `sillon-bin` pour Arch Linux (`paquets/aur/`).
+- Égaliseur à 10 bandes avec présélections (touche E).
+- Fondu enchaîné réglable, de 1 à 12 secondes.
+- Volume homogène entre les titres, d'après ReplayGain ou une mesure rapide.
+- Lecture continue et radio d'un titre : enchaînent des morceaux proches.
+- Page « Mes écoutes » : statistiques par période et historique.
+- Mix automatiques sur l'accueil : préférés, en boucle, nouveautés, oubliés.
+- Modification des informations d'un ou plusieurs titres, écrites dans les fichiers.
+- Import et export de playlists M3U ; la file d'attente s'enregistre en playlist.
+- Filtre dans les listes (Ctrl+F), tri par colonne et navigation au clavier.
+- Retrait de plusieurs titres d'une playlist à la fois, avec annulation.
+- « Afficher dans le dossier » et aide des raccourcis (touche ?).
+- Couleur d'interface au choix, fixe ou tirée de la pochette.
+- Titre de la fenêtre assorti au morceau en cours.
+
+### Modifié
+
+- En lecture aléatoire, la liste qui joue s'affiche dans l'ordre mélangé, le
+  titre en cours en haut : on la suit de haut en bas sans ouvrir la file.
+  Avec « répéter tout », chaque tour est mélangé à nouveau.
+- Mélange intelligent, actif par défaut : les titres bien notés ou likés passent
+  plus souvent devant, et deux titres du même artiste ne se suivent plus.
+  Mode « album par album » au choix. Réglables dans Son et dans le tirage.
+- Un remélange peut être annulé, et le mélange en cours s'enregistre en playlist.
+- Tirage aléatoire : section « Plus d'options » (likés, jamais ou déjà écoutés,
+  genre, écarter les écoutes du jour) et longueur en durée (30 min, 1 h, 2 h).
+- Une écoute n'est comptée qu'après 30 secondes, ou la moitié d'un titre court :
+  passer un morceau ne fausse plus les classements.
+- La bibliothèque est réanalysée au retour sur la fenêtre.
+- Chaque genre a sa propre page, accessible avec précédent et suivant.
+
+### Corrigé
+
+- Un disque externe débranché ne fait plus perdre les titres de son dossier,
+  avec leurs notes, likes et playlists.
+- Supprimer une playlist depuis la barre latérale demande confirmation.
+- Le genre « Rock » n'affiche plus les titres « Pop rock ».
+- Le titre en cours n'est plus tronqué dans la barre de lecture en 1280 pixels.
 
 ## [0.2.0] - 2026-11-30
 

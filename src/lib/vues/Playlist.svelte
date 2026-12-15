@@ -7,11 +7,13 @@
   import Mosaique from "../composants/Mosaique.svelte";
   import { lecteur } from "../lecteur.svelte";
   import { ouvrirMenu } from "../menu.svelte";
+  import { exporterPlaylist } from "../dossiers";
   import { confirmer } from "../paroles.svelte";
   import { aller, retour } from "../navigation.svelte";
   import { dureeLongue, pluriel } from "../outils";
 
   let { id }: { id: number } = $props();
+  let filtre = $state("");
   const playlist = $derived(bibliotheque.playlists.find((p) => p.id === id));
   const pistes = $derived(playlist ? bibliotheque.pistesDe(playlist.pistes) : []);
   const duree = $derived(pistes.reduce((s, p) => s + p.duree, 0));
@@ -21,6 +23,8 @@
     if (!playlist) return;
     ouvrirMenu(e, [
       { libelle: "Ajouter à la file d'attente", icone: "file", action: () => lecteur.ajouterALaFile(pistes) },
+      { libelle: "Exporter en M3U", icone: "exporter", action: () => exporterPlaylist(playlist.nom, pistes) },
+      { separateur: true },
       {
         libelle: "Supprimer la playlist",
         icone: "poubelle",
@@ -40,12 +44,12 @@
     {#snippet image()}<div class="mosaique"><Mosaique {pistes} /></div>{/snippet}
     {#snippet details()}<span>{pluriel(pistes.length, "titre")}{pistes.length ? `, ${dureeLongue(duree)}` : ""}</span>{/snippet}
   </EnTeteVue>
-  <Actions {pistes} source="Playlist · {playlist.nom}" {couleur}>
+  <Actions {pistes} source="Playlist · {playlist.nom}" {couleur} bind:filtre>
     <button class="action" aria-label="Plus d'options" onclick={options}><Icone nom="plus3" taille={28} /></button>
   </Actions>
   {#if pistes.length}
-    <ListePistes {pistes} source="Playlist · {playlist.nom}" playlistId={playlist.id} />
-    <p class="astuce">Glisse les titres pour les réordonner. Double-clic sur le nom pour renommer.</p>
+    <ListePistes {pistes} source="Playlist · {playlist.nom}" playlistId={playlist.id} {filtre} />
+    <p class="astuce">Glisse les titres pour les réordonner, Suppr pour les retirer. Double-clic sur le nom pour renommer.</p>
   {:else}
     <div class="vide">
       <h2>Cette playlist est vide</h2>
