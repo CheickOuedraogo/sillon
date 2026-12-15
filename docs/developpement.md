@@ -84,7 +84,7 @@ rm -rf src-tauri/icons/android src-tauri/icons/ios
 1. Mettre à jour la version dans `package.json`, `src-tauri/Cargo.toml` et
    `src-tauri/tauri.conf.json`.
 2. Compléter `CHANGELOG.md`.
-3. Créer et pousser un tag : `git tag v0.2.0 && git push origin v0.2.0`.
+3. Créer et pousser un tag : `git tag v0.3.0 && git push origin v0.3.0`.
 4. Le workflow *Publication* construit les paquets Linux et Windows et crée
    un brouillon de release sur GitHub, à relire puis publier.
 

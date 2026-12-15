@@ -1,6 +1,6 @@
 [package]
 name = "sillon"
-version = "0.2.0"
+version = "0.3.0"
 repository = "https://github.com/CheickOuedraogo/sillon"
 description = "Lecteur de musique local pour Linux et Windows"
 authors = ["Ouedraogo Bonaventure Cheick Hamed"]

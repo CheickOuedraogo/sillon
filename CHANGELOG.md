@@ -7,6 +7,8 @@ projet respecte le [versionnage sémantique](https://semver.org/lang/fr/).
 
 ## [Non publié]
 
+## [0.3.0] - 2026-12-15
+
 ### Ajouté
 
 - Recette `sillon-bin` pour Arch Linux (`paquets/aur/`).
@@ -96,6 +98,7 @@ projet respecte le [versionnage sémantique](https://semver.org/lang/fr/).
 - Touches multimédia (MPRIS sous Linux, contrôles multimédia sous Windows).
 - Raccourcis clavier et reprise de la session au lancement.
 
-[Non publié]: https://github.com/CheickOuedraogo/sillon/compare/v0.2.0...HEAD
+[Non publié]: https://github.com/CheickOuedraogo/sillon/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/CheickOuedraogo/sillon/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/CheickOuedraogo/sillon/releases/tag/v0.2.0
 [0.1.0]: https://github.com/CheickOuedraogo/sillon/commit/c01cd84
